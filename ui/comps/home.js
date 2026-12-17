@@ -22,7 +22,7 @@ function portfolioCardTemplate(root) {
     var tasks = rowsInPortfolio("tasks", root.id).filter(isAccepted).length;
     var pending = pendingIn(root.id);
     var originator = partyById(root.originator_id);
-    return '<article class="card">' +
+    return '<a class="card" ' + linkAttrs("p/" + root.slug, "openPortfolio(" + root.id + ", " + root.id + ", 'structure')") + '>' +
                '<p class="card__kind">Portfolio</p>' +
                '<h3 class="card__title">' + esc(root.name) + '</h3>' +
                '<p class="card__text">' + esc(root.summary) + '</p>' +
@@ -31,9 +31,9 @@ function portfolioCardTemplate(root) {
                    '<div><dt>Components</dt><dd>' + parts.length + '</dd></div>' +
                    '<div><dt>Tasks</dt><dd>' + tasks + '</dd></div>' +
                    '<div><dt>Invested</dt><dd>' + esc(money(invested)) + '</dd></div>' +
-                   '<div><dt>Open submissions</dt><dd>' + pending + '</dd></div>' +
+                   '<div><dt>Not yet accepted</dt><dd>' + pending + '</dd></div>' +
                '</dl>' +
-           '</article>';
+           '</a>';
 }
 
 function homeTemplate(state) {
@@ -46,8 +46,8 @@ function homeTemplate(state) {
            '</section>' +
            '<ol class="steps">' + HOME_STEPS.map(homeStepTemplate).join("") + '</ol>' +
            '<div class="section-head">' +
-               '<h2>Portfolios</h2>' +
-               '<span class="count">' + state.portfolios.length + '</span>' +
+               '<h2>Portfolios <span class="count">' + state.portfolios.length + '</span></h2>' +
+               '<button class="btn" type="button" onclick="openSubmit({ kind: \'portfolio\' })">Start a portfolio</button>' +
            '</div>' +
            (state.portfolios.length
                ? '<div class="cards">' + state.portfolios.map(portfolioCardTemplate).join("") + '</div>'

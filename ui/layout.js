@@ -37,50 +37,258 @@ function nextLocalId(model) {
 /* {{demo-js}} */
 
 /* ---- Lookups ----
-   Only `accepted` rows are part of a portfolio; submissions not yet
-   accepted are counted separately. */
+   Only `accepted` rows are part of a portfolio. An accepted row is
+   never edited: a change is a replacement submission (`replaces_id`),
+   and once that is accepted the original is `superseded`. References
+   to the original (a child's parent_id, an appointment's position_id
+   …) are not rewritten either; they are followed to the current
+   version with currentId() when read. */
+
+var SUBMISSION_MODELS = ["components", "positions", "appointments", "tasks", "investments"];
 
 function byPosition(a, b) { return a.position - b.position; }
 function isAccepted(row) { return row.status === "accepted"; }
+function isSubmitted(row) { return row.status === "submitted"; }
+
+/* Shown in the structure: accepted rows and new submissions — not
+   superseded rows, and not pending changes (those wait in the queue). */
+function isShown(row) {
+    return row.status === "accepted" || (row.status === "submitted" && !row.replaces_id);
+}
 
 function findBy(model, key, value) {
     return loadLocal(model).filter(function (row) { return row[key] === value; })[0];
 }
 
-function partyById(id) { return findBy("parties", "id", id); }
+function rowById(model, id) { return findBy(model, "id", id); }
+function partyById(id) { return rowById("parties", id); }
+function componentById(id) { return rowById("components", id); }
+function parties() { return loadLocal("parties"); }
+
+/* Follow accepted replacements from a row to its current version. */
+function currentId(model, id) {
+    if (id === null || id === undefined) return id;
+    var rows = loadLocal(model), seen = 0;
+    for (;;) {
+        var next = rows.filter(function (r) { return r.replaces_id === id && r.status !== "submitted"; })[0];
+        if (!next || ++seen > 100) return id;
+        id = next.id;
+    }
+}
+
+/* A component by slug: a row and its replacements share one; the
+   current accepted version wins, else a new submission. */
+function componentBySlug(slug) {
+    var rows = loadLocal("components").filter(function (c) { return c.slug === slug && isShown(c); });
+    return rows.filter(isAccepted)[0] || rows[0];
+}
 
 /* Root components: the portfolios. */
 function portfolios() {
-    return loadLocal("components").filter(function (c) { return c.parent_id === null; }).sort(byPosition);
+    return loadLocal("components").filter(function (c) { return c.parent_id === null && isShown(c); }).sort(byPosition);
 }
 
-/* Every component under a root (not the root itself), any depth. */
+/* A component's shown children, in order. */
+function childrenOf(id) {
+    return loadLocal("components").filter(function (c) {
+        return c.parent_id !== null && isShown(c) && currentId("components", c.parent_id) === id;
+    }).sort(byPosition);
+}
+
+/* Every shown component under a root (not the root itself), any depth. */
 function descendantsOf(rootId) {
-    var all = loadLocal("components"), out = [], frontier = [rootId];
+    var out = [], frontier = [rootId];
     while (frontier.length) {
-        var id = frontier.shift();
-        all.forEach(function (c) {
-            if (c.parent_id === id) { out.push(c); frontier.push(c.id); }
-        });
+        childrenOf(frontier.shift()).forEach(function (c) { out.push(c); frontier.push(c.id); });
     }
     return out;
 }
 
-/* Rows of a model that hang off a portfolio's components (root included). */
-function rowsInPortfolio(model, rootId) {
-    var ids = [rootId].concat(descendantsOf(rootId).map(function (c) { return c.id; }));
-    return loadLocal(model).filter(function (r) { return ids.indexOf(r.component_id) !== -1; });
+/* Walk up to the portfolio a component belongs to. */
+function rootOf(id) {
+    var c = componentById(id), guard = 0;
+    while (c && c.parent_id !== null && guard++ < 100) c = componentById(currentId("components", c.parent_id));
+    return c;
 }
 
-/* Submissions in a portfolio not (yet) accepted. */
-function pendingIn(rootId) {
-    var rows = descendantsOf(rootId)
-        .concat(rowsInPortfolio("positions", rootId))
-        .concat(rowsInPortfolio("tasks", rootId))
-        .concat(rowsInPortfolio("investments", rootId));
-    var positionIds = rowsInPortfolio("positions", rootId).map(function (p) { return p.id; });
-    rows = rows.concat(loadLocal("appointments").filter(function (a) { return positionIds.indexOf(a.position_id) !== -1; }));
-    return rows.filter(function (r) { return r.status === "submitted"; }).length;
+/* Rows of a model on one component (following replaced components). */
+function rowsOn(model, componentId) {
+    return loadLocal(model).filter(function (r) { return currentId("components", r.component_id) === componentId; });
+}
+
+/* Rows of a model anywhere in a portfolio (root included). */
+function rowsInPortfolio(model, rootId) {
+    var ids = [rootId].concat(descendantsOf(rootId).map(function (c) { return c.id; }));
+    return loadLocal(model).filter(function (r) { return ids.indexOf(currentId("components", r.component_id)) !== -1; });
+}
+
+function appointmentsInPortfolio(rootId) {
+    var ids = rowsInPortfolio("positions", rootId).map(function (p) { return p.id; });
+    return loadLocal("appointments").filter(function (a) { return ids.indexOf(currentId("positions", a.position_id)) !== -1; });
+}
+
+/* Every submission in a portfolio not yet accepted, as {model, row}. */
+function pendingSubmissions(rootId) {
+    var all = loadLocal("components").filter(function (c) {
+        return c.parent_id !== null && rootOf(c.id) && rootOf(c.id).id === rootId;
+    }).map(function (r) { return { model: "components", row: r }; });
+    ["positions", "tasks", "investments"].forEach(function (m) {
+        rowsInPortfolio(m, rootId).forEach(function (r) { all.push({ model: m, row: r }); });
+    });
+    appointmentsInPortfolio(rootId).forEach(function (r) { all.push({ model: "appointments", row: r }); });
+    return all.filter(function (s) { return isSubmitted(s.row); });
+}
+
+function pendingIn(rootId) { return pendingSubmissions(rootId).length; }
+
+/* A party's current accepted appointments on a component. */
+function holdsPositionOn(partyId, componentId) {
+    return loadLocal("appointments").some(function (a) {
+        var p = rowById("positions", currentId("positions", a.position_id));
+        return a.party_id === partyId && isAccepted(a) && !a.ends_on &&
+               p && currentId("components", p.component_id) === componentId;
+    });
+}
+
+/* ---- Seams ----
+   Mechanisms are separate concerns, connected later. The domain calls
+   only these two functions; replace their bodies to plug one in. */
+
+/* Who may accept submissions on a component: for now the originator
+   of its portfolio (ADR 0001). */
+function authorityOf(componentId) {
+    var root = rootOf(componentId);
+    return root ? root.originator_id : null;
+}
+
+/* A submission's combined score from all of its individual scores
+   (every score is kept in `scores`). Placeholder: the sum. */
+function combineScores(scores) {
+    return scores.length ? scores.reduce(function (sum, s) { return sum + s.value; }, 0) : null;
+}
+
+var SCORE_SCALE = [1, 2, 3, 4, 5];   // what the score buttons offer
+
+/* ---- Acting party ----
+   Offline there is no sign-in: the header picks which party you act
+   as. Kept in localStorage `acting_party` (UI state, not a model). */
+
+function actingPartyId() {
+    var id = Number(localStorage.getItem("acting_party"));
+    return partyById(id) ? id : (parties()[0] || {}).id;
+}
+
+function setActingParty(id) {
+    try { localStorage.setItem("acting_party", String(id)); } catch (e) { /* blocked */ }
+    refresh();
+}
+
+/* ---- Changing things ---- */
+
+function nowIso() { return new Date().toISOString(); }
+
+function slugify(text) {
+    return String(text).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "item";
+}
+
+function uniqueSlug(text) {
+    var base = slugify(text), slug = base, n = 2;
+    var taken = loadLocal("components").map(function (c) { return c.slug; });
+    while (taken.indexOf(slug) !== -1 || slug === "submissions") slug = base + "-" + n++;
+    return slug;
+}
+
+/* Add a row as a submission by the acting party. */
+function submitRow(model, fields) {
+    var rows = loadLocal(model);
+    var row = { id: nextLocalId(model) };
+    Object.keys(fields).forEach(function (k) { row[k] = fields[k]; });
+    row.created_at = nowIso();
+    row.submitted_by = actingPartyId();
+    row.replaces_id = fields.replaces_id || null;
+    row.score = null;
+    row.status = "submitted";
+    row.accepted_at = null;
+    rows.push(row);
+    saveLocal(model, rows);
+    refresh();
+    return row;
+}
+
+function updateRow(model, id, fields) {
+    saveLocal(model, loadLocal(model).map(function (r) {
+        if (r.id === id) Object.keys(fields).forEach(function (k) { r[k] = fields[k]; });
+        return r;
+    }));
+}
+
+/* One score per party per submission: scoring again replaces it. */
+function scoreSubmission(model, id, value) {
+    var me = actingPartyId(), row = rowById(model, id);
+    if (!row || row.submitted_by === me || !isSubmitted(row)) return;
+    var scores = loadLocal("scores").filter(function (s) {
+        return !(s.submission_model === model && s.submission_id === id && s.party_id === me);
+    });
+    scores.push({ id: nextLocalId("scores"), submission_model: model, submission_id: id,
+                  party_id: me, value: value, created_at: nowIso() });
+    saveLocal("scores", scores);
+    updateRow(model, id, { score: combineScores(scoresOf(model, id)) });
+    refresh();
+}
+
+function scoresOf(model, id) {
+    return loadLocal("scores").filter(function (s) { return s.submission_model === model && s.submission_id === id; });
+}
+
+function myScore(model, id) {
+    var me = actingPartyId();
+    var mine = scoresOf(model, id).filter(function (s) { return s.party_id === me; })[0];
+    return mine ? mine.value : null;
+}
+
+/* Where a submission sits, for the authority check. */
+function componentOfSubmission(model, row) {
+    if (model === "components") return row.parent_id === null ? row.id : currentId("components", row.parent_id);
+    if (model === "appointments") {
+        var p = rowById("positions", currentId("positions", row.position_id));
+        return p ? currentId("components", p.component_id) : null;
+    }
+    return currentId("components", row.component_id);
+}
+
+function canAccept(model, row) {
+    return isSubmitted(row) && authorityOf(componentOfSubmission(model, row)) === actingPartyId();
+}
+
+function acceptSubmission(model, id) {
+    var row = rowById(model, id);
+    if (!row || !canAccept(model, row)) return;
+    var at = nowIso();
+    if (row.replaces_id) updateRow(model, row.replaces_id, { status: "superseded" });
+    updateRow(model, id, { status: "accepted", accepted_at: at });
+    refresh();
+}
+
+/* Task working state — assignee and progress — is updated directly by
+   the party doing the work, not through submissions. */
+function takeTask(id) {
+    updateRow("tasks", id, { assignee_id: actingPartyId() });
+    refresh();
+}
+
+function advanceTask(id) {
+    var t = rowById("tasks", id), next = { open: "in_progress", in_progress: "done", done: "open" };
+    if (!t || t.assignee_id !== actingPartyId()) return;
+    updateRow("tasks", id, { progress: next[t.progress] });
+    refresh();
+}
+
+/* Re-render every view after a change to storage. */
+function refresh() {
+    header.rev++;
+    home.portfolios = portfolios();
+    portfolio.rev++;
+    queue.rev++;
 }
 
 /* ---- Shared helpers ---- */
@@ -92,13 +300,44 @@ function money(amount) {
     return CURRENCY + Number(amount).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ",").replace(/\.00$/, "");
 }
 
+var KIND_LABELS = { portfolio: "Portfolio", program: "Program", project: "Project", product: "Product",
+                    service: "Service", capability: "Business capability" };
+var MODEL_LABELS = { components: "Component", positions: "Position", appointments: "Appointment",
+                     tasks: "Task", investments: "Investment" };
+var RETURN_LABELS = { none: "No return", repayment: "Repayment", revenue_share: "Revenue share",
+                      equity: "Equity", in_kind: "In kind" };
+var PROGRESS_LABELS = { open: "Open", in_progress: "In progress", done: "Done" };
+
+function partyName(id) {
+    var p = partyById(id);
+    return p ? p.name : "—";
+}
+
+/* Pay per month, for adding weekly and monthly pay together. */
+function monthlyPay(position) {
+    return position.pay_period === "week" ? position.pay * 52 / 12 : position.pay;
+}
+
+/* "Submitted · score 11" — the tag on anything not yet accepted. */
+function statusTag(row) {
+    if (isAccepted(row)) return "";
+    return '<span class="tag tag--submitted">Submitted' +
+           (row.score !== null && row.score !== undefined ? ' · ' + esc(row.score) : '') + '</span>';
+}
+
+function returnLine(inv) {
+    return RETURN_LABELS[inv.return_kind] + (inv.return_rate !== null ? " " + inv.return_rate + "%" : "");
+}
+
 /* ---- Addresses ----
    Every view has a path under the site's base (the <base href> the
-   build writes). There is one view for now:  ""  home. GitHub Pages
-   has no routing, so the build also publishes the page as 404.html:
-   any deep path loads it and applyRoute() reads the path (an unknown
-   one falls back to home). Opened from disk (file://) there are no
-   paths, only views. */
+   build writes):  ""  home · "p/<portfolio>"  a portfolio ·
+   "p/<portfolio>/<component>"  one of its components ·
+   "p/<portfolio>/submissions"  its submissions. GitHub Pages has no
+   routing, so the build also publishes the page as 404.html: any deep
+   path loads it and applyRoute() reads the path (an unknown one falls
+   back to home). Opened from disk (file://) there are no paths, only
+   views. */
 
 var BASE = new URL(document.baseURI).pathname;
 var ROUTING = location.protocol !== "file:";
@@ -130,11 +369,32 @@ function follow(event, view) {
     return false;
 }
 
+function portfolioPath(rootId, componentId, tab) {
+    var root = componentById(rootId);
+    if (tab === "submissions") return "p/" + root.slug + "/submissions";
+    if (componentId && componentId !== rootId) return "p/" + root.slug + "/" + componentById(componentId).slug;
+    return "p/" + root.slug;
+}
+
 /* Show whatever the address bar names. Runs on load and on
    back/forward. */
 function applyRoute() {
+    var path = "";
+    if (ROUTING) {
+        path = decodeURIComponent(location.pathname.indexOf(BASE) === 0
+            ? location.pathname.slice(BASE.length) : location.pathname);
+    }
+    var parts = path.replace(/^\/+|\/+$/g, "").replace(/^index\.html$/, "").split("/").filter(Boolean);
+
     applyingRoute = true;
     try {
+        var root = parts[0] === "p" && parts[1] && componentBySlug(parts[1]);
+        if (root && root.parent_id === null) {
+            if (parts[2] === "submissions") return showPortfolio(root.id, root.id, "submissions");
+            var c = parts[2] && componentBySlug(parts[2]);
+            var inside = c && rootOf(c.id) && rootOf(c.id).id === root.id;
+            return showPortfolio(root.id, inside ? c.id : root.id, "structure");
+        }
         showHome();
     } finally {
         applyingRoute = false;
@@ -150,12 +410,25 @@ window.addEventListener("popstate", applyRoute);
 
 function hideViews() {
     home.visible = false;
+    portfolio.rootId = null;
+    queue.rootId = null;
+    closeSubmit();
 }
 
 function showHome() {
     hideViews();
+    home.portfolios = portfolios();
     home.visible = true;
     setTitle(null);
+}
+
+function showPortfolio(rootId, componentId, tab) {
+    hideViews();
+    portfolio.rootId = rootId;
+    portfolio.selectedId = componentId || rootId;
+    portfolio.tab = tab || "structure";
+    queue.rootId = portfolio.tab === "submissions" ? rootId : null;
+    setTitle(componentById(rootId).name);
 }
 
 function openHome() {
@@ -164,14 +437,30 @@ function openHome() {
     window.scrollTo({ top: 0 });
 }
 
+function openPortfolio(rootId, componentId, tab) {
+    var keepScroll = portfolio.rootId === rootId;
+    showPortfolio(rootId, componentId, tab);
+    go(portfolioPath(rootId, componentId, tab));
+    if (!keepScroll) window.scrollTo({ top: 0 });
+}
+
 /* {{header-js}} */
 /* {{home-js}} */
+/* {{portfolio-js}} */
+/* {{queue-js}} */
+/* {{submit-js}} */
+
+/* ---- Keys ----  Escape closes the submission form. */
+
+window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closeSubmit();
+});
 
 /* ---- Start ---- */
 
 function start() {
     seedDemo();
-    home.portfolios = portfolios();
+    header.rev++;                   // mounted before the seed ran
     applyRoute();
 }
 

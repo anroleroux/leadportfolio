@@ -2,3 +2,6 @@
 {{demo-js}}:ui/demo.js
 {{header-js}}:ui/comps/header.js
 {{home-js}}:ui/comps/home.js
+{{portfolio-js}}:ui/comps/portfolio.js
+{{queue-js}}:ui/comps/queue.js
+{{submit-js}}:ui/comps/submit.js

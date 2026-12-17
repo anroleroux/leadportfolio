@@ -17,10 +17,35 @@ project site under the user site's custom domain).
 
 ## Status
 
-Early scaffold: the relational models are defined (see "Models") and seeded
-with one demo portfolio; the home view lists portfolios. Screens to browse,
-submit to and accept within a portfolio come next. Offline build only; a back end (Supabase or Go + Postgres)
-and the `stg`/`prd` builds come later, behind `//online` markers.
+Offline build only. The relational models (see "Models") are seeded with
+one demo portfolio, and the screens cover the whole submission loop:
+
+- **Home** — the portfolios; start a new one (you become its originator).
+- **Portfolio → Structure** — the component tree, and for the selected
+  component its positions (apply), tasks (sub-tasks; take one you hold a
+  position for and move it on), investments and revenue. Anything not yet
+  accepted is shown in place, tagged with its score; every row can be
+  submitted to, and accepted rows take a "Suggest a change".
+- **Portfolio → Submissions** — everything not yet accepted, highest score
+  first. Anyone but the submitter scores 1–5 (one score each, changeable);
+  only the authority sees **Accept**. A change shows its field-by-field diff.
+- **Acting as** (header) — there is no sign-in offline: pick any party, or
+  add a new one, to see the app as them. Stored in localStorage
+  `acting_party` (UI state, not a model).
+
+A back end (Supabase or Go + Postgres) and the `stg`/`prd` builds come
+later, behind `//online` markers.
+
+## Seams
+
+Decision and scoring mechanisms are separate concerns, connected later.
+The domain calls only these two functions in `ui/layout.js`; replacing
+their bodies plugs a mechanism in (see `docs/adr/0001-…`):
+
+| Function | Now |
+|---|---|
+| `authorityOf(componentId)` → party id | the originator of the component's portfolio |
+| `combineScores(scores)` → number \| null | the sum of the individual values |
 
 ## Build
 
@@ -46,9 +71,11 @@ allow all branches (by default only `main` may deploy).
 ```
 ui/
   layout.html  layout.css  layout.js  reactivity.js  demo.js
-  comps/   header  home
+  comps/   header  home  portfolio  queue  submit
   img/     favicon.svg
 make/      tpl.mk (compose macro)  js.map  web.map
+docs/adr/  architecture decisions
+GLOSSARY.md  the domain's terms
 ```
 
 ## Routes
@@ -56,6 +83,11 @@ make/      tpl.mk (compose macro)  js.map  web.map
 | Path | View |
 |---|---|
 | `""` | Home: what the platform is for, and the portfolios (any unknown path falls back to it) |
+| `p/<root.slug>` | A portfolio's structure, its root selected |
+| `p/<root.slug>/<component.slug>` | The structure with that component selected |
+| `p/<root.slug>/submissions` | The portfolio's submissions not yet accepted |
+
+Keys: `Esc` closes the submission form.
 
 ## Models
 
@@ -86,7 +118,11 @@ stay `submitted`. Only `accepted` rows count as part of the portfolio
 
 An accepted row is never edited: a change is a new submission whose
 `replaces_id` names it, and accepting the replacement marks the original
-`superseded`.
+`superseded`. References to the original (a child's `parent_id`, an
+appointment's `position_id`, …) are not rewritten: they are followed through
+accepted replacements to the current version when read. The one exception
+to "never edited" is a task's working state — `assignee_id` and `progress`
+are set directly by the party doing the work.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -117,7 +153,7 @@ The portfolio tree. A row with no parent is a **portfolio** (the root); its
 | `id` | integer | PK |
 | `parent_id` | integer \| null | → `components.id`; null for a root portfolio. Nesting is unconstrained |
 | `kind` | text | `portfolio` \| `program` \| `project` \| `product` \| `service` \| `capability` (business capability) |
-| `slug` | text | unique; URL segment |
+| `slug` | text | URL segment; unique, except that a replacement keeps the slug of the row it replaces (the current accepted version is the one a slug resolves to) |
 | `name` | text | |
 | `summary` | text | |
 | `originator_id` | integer \| null | → `parties.id`; set on roots only, null below |
@@ -156,6 +192,7 @@ acceptance appoints them.
 | `party_id` | integer | → `parties.id` |
 | `starts_on` | text | date |
 | `ends_on` | text \| null | date; null while open-ended |
+| `created_at` | text | |
 | + submission fields | | `submitted_by` is usually `party_id` (self-application) |
 
 ### `tasks`
@@ -225,8 +262,9 @@ mechanism can recombine them later. Scores are anonymous to other parties:
 ### Derived, not stored
 
 - **Budget** of a component = accepted `money` investments + revenues on it,
-  less the pay of its accepted, current appointments. Rolled up the tree for
-  reporting.
+  less the pay of its accepted, current appointments. Until pay settlement
+  per period is modelled, the screens show its two sides: **money in** and
+  **pay / month** (weekly pay × 52 / 12).
 - **Originator** of a component = the root's `originator_id`.
 
 Not modelled yet, by decision: actual money transfers and payouts, pay

@@ -11,7 +11,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 4;
+var DEMO_VERSION = 5;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -139,7 +139,7 @@ function seedDemo() {
     }));
     saveLocal("components", demoRows("components", DEMO_COMPONENTS, { originator_id: null, created_at: DEMO_AT }));
     saveLocal("positions", demoRows("positions", DEMO_POSITIONS, { created_at: DEMO_AT }));
-    saveLocal("appointments", demoRows("appointments", DEMO_APPOINTMENTS));
+    saveLocal("appointments", demoRows("appointments", DEMO_APPOINTMENTS, { created_at: DEMO_AT }));
     saveLocal("tasks", demoRows("tasks", DEMO_TASKS, { created_at: DEMO_AT }));
     saveLocal("investments", demoRows("investments", DEMO_INVESTMENTS, { created_at: DEMO_AT }));
     saveLocal("revenues", DEMO_REVENUES);

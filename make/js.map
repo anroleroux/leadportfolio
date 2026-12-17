@@ -1,0 +1,4 @@
+{{reactivity-js}}:ui/reactivity.js
+{{demo-js}}:ui/demo.js
+{{header-js}}:ui/comps/header.js
+{{home-js}}:ui/comps/home.js

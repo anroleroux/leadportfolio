@@ -66,12 +66,16 @@ _Avoid_: Job, ticket, work item
 
 ## Decision making
 
-Decentralised wherever possible; founders, owners and executives lead only where needed. The mechanisms are still being designed.
+Decisions and pay are reached through mechanisms that are designed separately and plugged in later. This context names only the points where they connect; how a mechanism decides (e.g. anonymous peer upvoting, a salary equation, an executive's call) is not part of it.
 
-**Peer upvote**:
-An anonymous endorsement given by one party to another party's work or proposal.
-_Avoid_: Like, rating
+**Proposal**:
+A request for a decision about a portfolio component, put to a decision mechanism.
+_Avoid_: Request, motion, ticket
 
-**Salary equation**:
-A formula that determines a position's pay from defined inputs, instead of a person setting it.
-_Avoid_: Pay scale, rate card
+**Decision mechanism**:
+The pluggable means by which a proposal is accepted or rejected.
+_Avoid_: Governance, voting (one possible mechanism, not the concept)
+
+**Pay mechanism**:
+The pluggable means by which a position's pay for a pay period is determined.
+_Avoid_: Salary equation (one possible mechanism, not the concept), payroll

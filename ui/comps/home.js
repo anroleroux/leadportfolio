@@ -31,7 +31,7 @@ function portfolioCardTemplate(root) {
                    '<div><dt>Components</dt><dd>' + parts.length + '</dd></div>' +
                    '<div><dt>Tasks</dt><dd>' + tasks + '</dd></div>' +
                    '<div><dt>Invested</dt><dd>' + esc(money(invested)) + '</dd></div>' +
-                   '<div><dt>Awaiting review</dt><dd>' + pending + '</dd></div>' +
+                   '<div><dt>Open submissions</dt><dd>' + pending + '</dd></div>' +
                '</dl>' +
            '</article>';
 }
@@ -42,7 +42,7 @@ function homeTemplate(state) {
                '<p class="eyebrow">Project &amp; product portfolios</p>' +
                '<h1 class="display">Back the work. Share the return.</h1>' +
                '<p class="lede">Plan a portfolio as a breakdown of work. Anyone can flesh it out, invest in ' +
-                   'any part of it, or be employed to work on it — reviewed by the originator who started it.</p>' +
+                   'any part of it, or be employed to work on it — with the originator who started it accepting the best-scored submissions.</p>' +
            '</section>' +
            '<ol class="steps">' + HOME_STEPS.map(homeStepTemplate).join("") + '</ol>' +
            '<div class="section-head">' +
@@ -54,7 +54,7 @@ function homeTemplate(state) {
                : '<div class="empty">' +
                      '<p class="empty__title">No portfolios yet</p>' +
                      '<p class="empty__text">An originator starts a portfolio; anyone can then flesh it out ' +
-                         'and submit it for review.</p>' +
+                         'and submit to it.</p>' +
                  '</div>');
 }
 

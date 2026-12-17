@@ -37,8 +37,8 @@ function nextLocalId(model) {
 /* {{demo-js}} */
 
 /* ---- Lookups ----
-   Only `accepted` rows are part of a portfolio; submissions waiting
-   for the originator's review are counted separately. */
+   Only `accepted` rows are part of a portfolio; submissions not yet
+   accepted are counted separately. */
 
 function byPosition(a, b) { return a.position - b.position; }
 function isAccepted(row) { return row.status === "accepted"; }
@@ -72,7 +72,7 @@ function rowsInPortfolio(model, rootId) {
     return loadLocal(model).filter(function (r) { return ids.indexOf(r.component_id) !== -1; });
 }
 
-/* Submissions in a portfolio still waiting for review. */
+/* Submissions in a portfolio not (yet) accepted. */
 function pendingIn(rootId) {
     var rows = descendantsOf(rootId)
         .concat(rowsInPortfolio("positions", rootId))

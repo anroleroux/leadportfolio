@@ -71,16 +71,20 @@ The party who starts a portfolio. For now the originator is the top authority ov
 _Avoid_: Founder, owner, lead, executive
 
 **Submission**:
-Anything a party adds to a portfolio (a component, position, task, investment or appointment). Anyone may submit; a submission is never rejected, only scored and either accepted or left unaccepted.
+Anything a party adds to a portfolio (a component, position, task, investment or appointment), including a change to something already accepted. Anyone may submit; a submission is never rejected, only scored and either accepted or left as it is.
 _Avoid_: Proposal, request, draft
 
 **Score**:
-A measure of a submission's merit. How scores are produced is a separate concern, connected later.
+A party's measure of a submission's merit. Every score is kept; how they are combined is a separate concern, connected later.
 _Avoid_: Rating, votes
 
 **Acceptance**:
-The authority picking a submission, guided by the scores, to become part of the portfolio. Unaccepted submissions remain on record.
+The authority selecting the next best submission, helped by its scores, to become part of the portfolio. Submissions don't necessarily compete.
 _Avoid_: Approval, rejection
+
+**Superseded**:
+An accepted item replaced by the acceptance of a later submission that changes it.
+_Avoid_: Edited, overwritten
 
 **Appointment**:
 A party's holding of a position for a span of time.

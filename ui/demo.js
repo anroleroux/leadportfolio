@@ -11,23 +11,41 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 3;
+var DEMO_VERSION = 4;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
-/* Submission fields, shared by every submission. */
-function demoSubmission(by, status, score) {
-    return { submitted_by: by, score: score === undefined ? null : score, status: status || "accepted",
-             accepted_at: status === "submitted" ? null : "2026-11-03T10:00:00Z" };
+/* Individual scores, all kept: [submission_model, submission_id,
+   scorer party, value]. A submission's combined `score` is derived from
+   these below — summed here only because the real scoring mechanism is
+   a separate concern, connected later. */
+var DEMO_SCORES = [
+    ["components", 6, 1, 5], ["components", 6, 2, 4],
+    ["positions", 5, 3, 4], ["positions", 5, 4, 4],
+    ["appointments", 2, 1, 5], ["appointments", 2, 2, 5], ["appointments", 2, 4, 4],
+    ["appointments", 4, 2, 3], ["appointments", 4, 3, 3],
+    ["tasks", 6, 1, 4], ["tasks", 6, 2, 4], ["tasks", 6, 3, 3],
+    ["tasks", 8, 2, 3], ["tasks", 8, 3, 2], ["tasks", 8, 4, 2]
+];
+
+function demoCombinedScore(model, id) {
+    var mine = DEMO_SCORES.filter(function (s) { return s[0] === model && s[1] === id; });
+    return mine.length ? mine.reduce(function (sum, s) { return sum + s[3]; }, 0) : null;
 }
 
-function demoRows(rows, extra) {
+/* Submission fields, shared by every submission. sub: [submitted_by,
+   status (default accepted), replaces_id]. */
+function demoRows(model, rows, extra) {
     return rows.map(function (r) {
         var row = {};
         Object.keys(r).forEach(function (k) { if (k !== "sub") row[k] = r[k]; });
         Object.keys(extra || {}).forEach(function (k) { if (!(k in row)) row[k] = extra[k]; });
-        var fields = demoSubmission(r.sub[0], r.sub[1], r.sub[2]);
-        Object.keys(fields).forEach(function (k) { row[k] = fields[k]; });
+        var status = r.sub[1] || "accepted";
+        row.submitted_by = r.sub[0];
+        row.replaces_id = r.sub[2] || null;
+        row.score = demoCombinedScore(model, r.id);
+        row.status = status;
+        row.accepted_at = status === "submitted" ? null : "2026-11-03T10:00:00Z";
         return row;
     });
 }
@@ -40,8 +58,6 @@ var DEMO_PARTIES = [
     { id: 5, name: "Karoo Machining", kind: "organisation" }
 ];
 
-/* sub: [submitted_by, status, score] — status defaults to accepted,
-   score to null (not yet scored). */
 var DEMO_COMPONENTS = [
     { id: 1, parent_id: null, kind: "portfolio", slug: "md-robotics", name: "Medium duty robotics product range",
       summary: "Mobile bases and arms for 20–100 kg payloads in workshops, farms and warehouses.",
@@ -55,7 +71,7 @@ var DEMO_COMPONENTS = [
     { id: 5, parent_id: 4, kind: "project", slug: "md-1-prototype", name: "MD‑1 prototype build",
       summary: "Design, build and test three MD‑1 prototypes.", position: 1, sub: [2] },
     { id: 6, parent_id: 4, kind: "project", slug: "certification", name: "Safety certification",
-      summary: "Machinery safety assessment for the MD‑1.", position: 2, sub: [4, "submitted", 9] },
+      summary: "Machinery safety assessment for the MD‑1.", position: 2, sub: [4, "submitted"] },
     { id: 7, parent_id: 1, kind: "service", slug: "integration", name: "Integration support",
       summary: "Fitting the range into a customer's site and workflow.", position: 4, sub: [3] },
     { id: 8, parent_id: 1, kind: "capability", slug: "machining", name: "Precision machining",
@@ -70,14 +86,17 @@ var DEMO_POSITIONS = [
     { id: 3, component_id: 1, title: "Portfolio coordinator", description: "Keeps the breakdown current and submissions moving.",
       pay: 6500, pay_period: "week", openings: 1, sub: [1] },
     { id: 4, component_id: 3, title: "Controls engineer", description: "Kinematics and trajectory planning for the arm.",
-      pay: 40000, pay_period: "month", openings: 1, sub: [3, "submitted"] }
+      pay: 40000, pay_period: "month", openings: 1, sub: [3, "submitted"] },
+    /* A change to an accepted row is a new submission that replaces it. */
+    { id: 5, component_id: 5, title: "Mechanical engineer", description: "Chassis, drive modules and wheel assemblies.",
+      pay: 42000, pay_period: "month", openings: 1, sub: [2, "submitted", 1] }
 ];
 
 var DEMO_APPOINTMENTS = [
     { id: 1, position_id: 1, party_id: 2, starts_on: "2026-11-09", ends_on: null, sub: [2] },
-    { id: 2, position_id: 2, party_id: 3, starts_on: "2026-11-16", ends_on: null, sub: [3, "accepted", 14] },
+    { id: 2, position_id: 2, party_id: 3, starts_on: "2026-11-16", ends_on: null, sub: [3] },
     { id: 3, position_id: 3, party_id: 1, starts_on: "2026-11-02", ends_on: null, sub: [1] },
-    { id: 4, position_id: 2, party_id: 4, starts_on: "2026-12-01", ends_on: null, sub: [4, "submitted", 6] }
+    { id: 4, position_id: 2, party_id: 4, starts_on: "2026-12-01", ends_on: null, sub: [4, "submitted"] }
 ];
 
 var DEMO_TASKS = [
@@ -87,9 +106,9 @@ var DEMO_TASKS = [
     { id: 3, component_id: 5, parent_id: 2, title: "Drive module CAD", assignee_id: 2, progress: "done", sub: [2] },
     { id: 4, component_id: 5, parent_id: 2, title: "Gearbox selection", assignee_id: 2, progress: "open", sub: [2] },
     { id: 5, component_id: 5, parent_id: null, title: "Motor controller firmware", assignee_id: 3, progress: "in_progress", sub: [3] },
-    { id: 6, component_id: 5, parent_id: null, title: "Chassis frame", assignee_id: null, progress: "open", sub: [4, "submitted", 11] },
+    { id: 6, component_id: 5, parent_id: null, title: "Chassis frame", assignee_id: null, progress: "open", sub: [4, "submitted"] },
     { id: 8, component_id: 5, parent_id: null, title: "Chassis frame from aluminium extrusion",
-      assignee_id: null, progress: "open", sub: [5, "submitted", 7] },
+      assignee_id: null, progress: "open", sub: [5, "submitted"] },
     { id: 7, component_id: 3, parent_id: null, title: "Arm reach and payload study", assignee_id: null, progress: "open", sub: [3, "submitted"] }
 ].map(function (t, i) { t.description = t.description || ""; t.position = i + 1; return t; });
 
@@ -118,12 +137,16 @@ function seedDemo() {
     saveLocal("parties", DEMO_PARTIES.map(function (p) {
         return { id: p.id, name: p.name, kind: p.kind, created_at: DEMO_AT };
     }));
-    saveLocal("components", demoRows(DEMO_COMPONENTS, { originator_id: null, created_at: DEMO_AT }));
-    saveLocal("positions", demoRows(DEMO_POSITIONS, { created_at: DEMO_AT }));
-    saveLocal("appointments", demoRows(DEMO_APPOINTMENTS));
-    saveLocal("tasks", demoRows(DEMO_TASKS, { created_at: DEMO_AT }));
-    saveLocal("investments", demoRows(DEMO_INVESTMENTS, { created_at: DEMO_AT }));
+    saveLocal("components", demoRows("components", DEMO_COMPONENTS, { originator_id: null, created_at: DEMO_AT }));
+    saveLocal("positions", demoRows("positions", DEMO_POSITIONS, { created_at: DEMO_AT }));
+    saveLocal("appointments", demoRows("appointments", DEMO_APPOINTMENTS));
+    saveLocal("tasks", demoRows("tasks", DEMO_TASKS, { created_at: DEMO_AT }));
+    saveLocal("investments", demoRows("investments", DEMO_INVESTMENTS, { created_at: DEMO_AT }));
     saveLocal("revenues", DEMO_REVENUES);
+    saveLocal("scores", DEMO_SCORES.map(function (sc, i) {
+        return { id: i + 1, submission_model: sc[0], submission_id: sc[1], party_id: sc[2],
+                 value: sc[3], created_at: DEMO_AT };
+    }));
 
     try { localStorage.setItem("demo_version", String(DEMO_VERSION)); } catch (e) { /* blocked */ }
 }

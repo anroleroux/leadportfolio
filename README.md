@@ -69,26 +69,31 @@ parties ─┬─< components (originator_id: roots only) ─┬─< components 
          │                                            ├─< tasks ──< tasks (parent_id: breakdown)
          │                                            ├─< investments >── parties
          │                                            └─< revenues
-         └── submission fields on every submission
+         ├── submission fields on every submission (replaces_id: a change to an accepted row)
+         └─< scores >── any submission (submission_model, submission_id)
 ```
 
 ### Submission fields
 
 Every **submission** — `components` (except a portfolio's root),
 `positions`, `appointments`, `tasks` and `investments` — carries the same
-fields. Anyone may submit. Submissions are never rejected: they are
-**scored**, and the authority (for now the **originator** of the root
-component) picks, guided by the scores, which to **accept**. Several
-submissions may compete — e.g. two parties applying for one position, or
-two breakdowns of the same component — and the rest simply stay
-unaccepted. Only `accepted` rows count as part of the portfolio (budget,
-breakdown, who holds what).
+fields. Anyone may submit. Submissions are never rejected: parties
+**score** them, and the scores help the authority (for now the
+**originator** of the root component) select the next best item to
+**accept**. Submissions don't necessarily compete; ones not accepted simply
+stay `submitted`. Only `accepted` rows count as part of the portfolio
+(budget, breakdown, who holds what).
+
+An accepted row is never edited: a change is a new submission whose
+`replaces_id` names it, and accepting the replacement marks the original
+`superseded`.
 
 | Field | Type | Notes |
 |---|---|---|
 | `submitted_by` | integer | → `parties.id` |
-| `score` | number \| null | set through the scoring interface (the mechanism is a separate concern, connected later); null until scored. Higher is better |
-| `status` | text | `submitted` \| `accepted` (investments and appointments add `withdrawn`; appointments add `ended`) |
+| `replaces_id` | integer \| null | → the same model's `id`; the accepted row this one would replace |
+| `score` | number \| null | the combined score, derived from its `scores` rows by the scoring mechanism (a separate concern, connected later); null until scored. Higher is better |
+| `status` | text | `submitted` \| `accepted` \| `superseded` (investments and appointments add `withdrawn`; appointments add `ended`) |
 | `accepted_at` | text \| null | when the authority accepted it; null while `submitted` |
 
 ### `parties`
@@ -201,6 +206,21 @@ Income earned by a component (a product or service).
 | `amount` | number | |
 | `received_on` | text | date |
 | `description` | text | |
+
+### `scores`
+
+Every individual score a party gives a submission — all kept, so a scoring
+mechanism can recombine them later. Scores are anonymous to other parties:
+`party_id` is for one-party-one-score and audit, never shown.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `submission_model` | text | `components` \| `positions` \| `appointments` \| `tasks` \| `investments` |
+| `submission_id` | integer | → that model's `id` |
+| `party_id` | integer | → `parties.id`; the scorer. Unique with the two fields above |
+| `value` | number | its meaning is the scoring mechanism's |
+| `created_at` | text | |
 
 ### Derived, not stored
 

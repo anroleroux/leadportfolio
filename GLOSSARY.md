@@ -29,13 +29,13 @@ An ongoing offering that is built and maintained over time.
 An ongoing capability delivered to others on demand.
 
 **Business capability**:
-Something the organisation is able to do, established or improved by projects.
+Something the portfolio is able to do, established or improved by projects.
 _Avoid_: Capability (alone)
 
 ## Taking part
 
 **Party**:
-Anyone who invests or works: a person, and possibly an organisation (not yet decided).
+Anyone who submits, invests or works: a person, and possibly an organisation (not yet decided).
 _Avoid_: User, member, participant
 
 **Investment**:
@@ -64,18 +64,20 @@ _Avoid_: Job, post, seat
 A discrete piece of the work breakdown on a portfolio component, carried out by a party holding a position.
 _Avoid_: Job, ticket, work item
 
-## Decision making
+## Authority
 
-Decisions and pay are reached through mechanisms that are designed separately and plugged in later. This context names only the points where they connect; how a mechanism decides (e.g. anonymous peer upvoting, a salary equation, an executive's call) is not part of it.
+**Originator**:
+The party who starts a portfolio. For now the originator is the top authority over everything in it, until enough parties are involved for distributed consensus.
+_Avoid_: Founder, owner, lead, executive
 
-**Proposal**:
-A request for a decision about a portfolio component, put to a decision mechanism.
-_Avoid_: Request, motion, ticket
+**Submission**:
+Anything a party adds to a portfolio (a component, position, task, investment or appointment) that waits for the originator's review. Anyone may submit.
+_Avoid_: Proposal, request, draft
 
-**Decision mechanism**:
-The pluggable means by which a proposal is accepted or rejected.
-_Avoid_: Governance, voting (one possible mechanism, not the concept)
+**Review**:
+The originator's acceptance or rejection of a submission. Only accepted submissions form part of the portfolio.
+_Avoid_: Approval, vote
 
-**Pay mechanism**:
-The pluggable means by which a position's pay for a pay period is determined.
-_Avoid_: Salary equation (one possible mechanism, not the concept), payroll
+**Appointment**:
+A party's holding of a position for a span of time.
+_Avoid_: Assignment, hire

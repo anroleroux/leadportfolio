@@ -17,9 +17,9 @@ project site under the user site's custom domain).
 
 ## Status
 
-An **empty scaffold**: one home view that explains the idea and an empty
-portfolio list. No models exist yet — they are the next step (see "Draft
-concept" below). Offline build only; a back end (Supabase or Go + Postgres)
+Early scaffold: the relational models are defined (see "Models") and seeded
+with one demo portfolio; the home view lists portfolios. Screens to browse
+and submit to a portfolio come next. Offline build only; a back end (Supabase or Go + Postgres)
 and the `stg`/`prd` builds come later, behind `//online` markers.
 
 ## Build
@@ -55,22 +55,160 @@ make/      tpl.mk (compose macro)  js.map  web.map
 
 | Path | View |
 |---|---|
-| `""` | Home (any unknown path falls back to it) |
+| `""` | Home: what the platform is for, and the portfolios (any unknown path falls back to it) |
 
 ## Models
 
-None yet. One localStorage key per model, each a JSON array of rows;
-relations are ids. Each model is documented here, exactly, as it is added.
+One localStorage key per model, each a JSON array of rows; relations are
+ids. Terms follow `GLOSSARY.md`. Money is in South African rand (ZAR); dates
+and timestamps are ISO 8601 text.
 
-### Draft concept (not implemented — to confirm)
+```
+parties ─┬─< components (originator_id: roots only) ─┬─< components (parent_id: the tree)
+         │                                            ├─< positions ──< appointments >── parties
+         │                                            ├─< tasks ──< tasks (parent_id: breakdown)
+         │                                            ├─< investments >── parties
+         │                                            └─< revenues
+         └── submitted_by on every reviewable row
+```
 
-A starting sketch of the entities the idea implies, for discussion only:
+### Review fields
 
-- **portfolios** — a set of projects/products under one lead.
-- **projects** / **products** → `portfolio_id` — the things being delivered.
-- **work_items** → `project_id`, `parent_id` — the breakdown of work (a tree).
-- **people** — contributors, investors, leads.
-- **contributions** → `work_item_id`, `person_id` — `kind` time | money, amount.
-- **remuneration_terms** → `work_item_id` — how contributions are rewarded
-  (cash payout, equity/stake, revenue share, credits …).
-- **payouts** → `contribution_id` — what was actually paid or credited.
+Every **submission** — `components` (except a portfolio's root),
+`positions`, `appointments`, `tasks` and `investments` — carries the same
+three fields. Anyone may submit; the **originator** of the root component
+reviews. Only `accepted` rows count as part of the portfolio (budget,
+breakdown, who holds what).
+
+| Field | Type | Notes |
+|---|---|---|
+| `submitted_by` | integer | → `parties.id` |
+| `status` | text | `submitted` \| `accepted` \| `rejected` (investments and appointments add `withdrawn`; appointments add `ended`) |
+| `reviewed_at` | text \| null | when the originator accepted or rejected it; null while `submitted` |
+
+### `parties`
+
+Anyone who submits, invests or works.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `name` | text | |
+| `kind` | text | `person` \| `organisation` (whether organisations are allowed is still open) |
+| `created_at` | text | |
+
+### `components`
+
+The portfolio tree. A row with no parent is a **portfolio** (the root); its
+`originator_id` is the top authority over every component beneath it.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `parent_id` | integer \| null | → `components.id`; null for a root portfolio. Nesting is unconstrained |
+| `kind` | text | `portfolio` \| `program` \| `project` \| `product` \| `service` \| `capability` (business capability) |
+| `slug` | text | unique; URL segment |
+| `name` | text | |
+| `summary` | text | |
+| `originator_id` | integer \| null | → `parties.id`; set on roots only, null below |
+| `position` | integer | order among siblings |
+| `created_at` | text | |
+| + review fields | | roots are created `accepted` by their originator |
+
+The originator of any component is found by walking `parent_id` to the root.
+
+### `positions`
+
+An ongoing paid role on a component, settled each pay period.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `component_id` | integer | → `components.id` |
+| `title` | text | e.g. "Mechanical engineer" |
+| `description` | text | |
+| `pay` | number | per pay period, set by the originator for now |
+| `pay_period` | text | `week` \| `month` |
+| `openings` | integer | how many parties may hold it at once |
+| `created_at` | text | |
+| + review fields | | |
+
+### `appointments`
+
+A party holding a position for a span of time. A party applies by
+submitting one; the originator's acceptance appoints them.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `position_id` | integer | → `positions.id` |
+| `party_id` | integer | → `parties.id` |
+| `starts_on` | text | date |
+| `ends_on` | text \| null | date; null while open-ended |
+| + review fields | | `submitted_by` is usually `party_id` (self-application) |
+
+### `tasks`
+
+The work breakdown. A task belongs to a component and may be broken into
+sub-tasks. It carries no pay of its own: work is paid through positions.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `component_id` | integer | → `components.id` |
+| `parent_id` | integer \| null | → `tasks.id`; null for a top-level task |
+| `title` | text | |
+| `description` | text | |
+| `assignee_id` | integer \| null | → `parties.id`; should hold an accepted appointment on the component |
+| `progress` | text | `open` \| `in_progress` \| `done` (only meaningful once `status` is `accepted`) |
+| `position` | integer | order among siblings |
+| `created_at` | text | |
+| + review fields | | |
+
+### `investments`
+
+Resources put into a component at risk, on terms fixed when offered.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `component_id` | integer | → `components.id` |
+| `party_id` | integer | → `parties.id`; the investor |
+| `kind` | text | `money` \| `time` \| `asset` |
+| `description` | text | what is put in, e.g. "CNC machining, 40 h" |
+| `value` | number | rand value; for `money` the amount itself |
+| `hours` | number \| null | for `time` only |
+| `return_kind` | text | `none` \| `repayment` \| `revenue_share` \| `equity` \| `in_kind` |
+| `return_rate` | number \| null | percent: interest for `repayment`, share for `revenue_share` / `equity`; null otherwise |
+| `return_terms` | text | the terms in words |
+| `created_at` | text | |
+| + review fields | | `submitted_by` is usually `party_id`; adds `withdrawn` |
+
+### `revenues`
+
+Income earned by a component (a product or service).
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `component_id` | integer | → `components.id` |
+| `amount` | number | |
+| `received_on` | text | date |
+| `description` | text | |
+
+### Derived, not stored
+
+- **Budget** of a component = accepted `money` investments + revenues on it,
+  less the pay of its accepted, current appointments. Rolled up the tree for
+  reporting.
+- **Originator** of a component = the root's `originator_id`.
+
+Not modelled yet, by decision: actual money transfers and payouts, pay
+settlement per period, and the decision/pay mechanisms that will later
+replace the originator's authority.
+
+### Seeding
+
+`ui/demo.js` writes every model from one example portfolio ("Medium duty
+robotics product range"), reseeding whenever `DEMO_VERSION` changes
+(stored under `demo_version`).

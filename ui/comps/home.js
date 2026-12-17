@@ -1,9 +1,9 @@
-/* ---- home — what the platform is for, and the (empty) portfolio list ---- */
+/* ---- home — what the platform is for, and the portfolios ---- */
 
 var HOME_STEPS = [
-    ["Break the work down", "A portfolio holds projects and products, each split into work items small enough to own."],
-    ["Back it with time or money", "Anyone can invest capital in a piece of work or commit hours to delivering it."],
-    ["Share in the return", "Contributions earn remuneration — paid out, held as a stake, or credited — by the terms set on the work."]
+    ["Break the work down", "A portfolio holds programs, projects, products, services and capabilities, broken down into tasks."],
+    ["Invest in it", "Put money, time or assets into any part of it, on terms that set what comes back — if anything."],
+    ["Work on it", "Hold a paid position on any part of it, settled weekly or monthly like a salary."]
 ];
 
 function homeStepTemplate(step, i) {
@@ -14,24 +14,48 @@ function homeStepTemplate(step, i) {
            '</li>';
 }
 
+/* A portfolio's card: what it is, who started it, what it holds. */
+function portfolioCardTemplate(root) {
+    var parts = descendantsOf(root.id).filter(isAccepted);
+    var invested = rowsInPortfolio("investments", root.id).filter(isAccepted)
+        .reduce(function (sum, i) { return sum + i.value; }, 0);
+    var tasks = rowsInPortfolio("tasks", root.id).filter(isAccepted).length;
+    var pending = pendingIn(root.id);
+    var originator = partyById(root.originator_id);
+    return '<article class="card">' +
+               '<p class="card__kind">Portfolio</p>' +
+               '<h3 class="card__title">' + esc(root.name) + '</h3>' +
+               '<p class="card__text">' + esc(root.summary) + '</p>' +
+               '<dl class="card__facts">' +
+                   '<div><dt>Originator</dt><dd>' + esc(originator ? originator.name : "—") + '</dd></div>' +
+                   '<div><dt>Components</dt><dd>' + parts.length + '</dd></div>' +
+                   '<div><dt>Tasks</dt><dd>' + tasks + '</dd></div>' +
+                   '<div><dt>Invested</dt><dd>' + esc(money(invested)) + '</dd></div>' +
+                   '<div><dt>Awaiting review</dt><dd>' + pending + '</dd></div>' +
+               '</dl>' +
+           '</article>';
+}
+
 function homeTemplate(state) {
     if (!state.visible) return "";
     return '<section class="hero">' +
                '<p class="eyebrow">Project &amp; product portfolios</p>' +
                '<h1 class="display">Back the work. Share the return.</h1>' +
-               '<p class="lede">Plan a portfolio as a breakdown of work, let people invest time or money in ' +
-                   'the pieces they believe in, and remunerate them in the way that suits each piece.</p>' +
+               '<p class="lede">Plan a portfolio as a breakdown of work. Anyone can flesh it out, invest in ' +
+                   'any part of it, or be employed to work on it — reviewed by the originator who started it.</p>' +
            '</section>' +
            '<ol class="steps">' + HOME_STEPS.map(homeStepTemplate).join("") + '</ol>' +
            '<div class="section-head">' +
                '<h2>Portfolios</h2>' +
                '<span class="count">' + state.portfolios.length + '</span>' +
            '</div>' +
-           '<div class="empty">' +
-               '<p class="empty__title">Nothing here yet</p>' +
-               '<p class="empty__text">The data models are still being defined. Portfolios, their ' +
-                   'work breakdown and contributions will appear here once they are.</p>' +
-           '</div>';
+           (state.portfolios.length
+               ? '<div class="cards">' + state.portfolios.map(portfolioCardTemplate).join("") + '</div>'
+               : '<div class="empty">' +
+                     '<p class="empty__title">No portfolios yet</p>' +
+                     '<p class="empty__text">An originator starts a portfolio; anyone can then flesh it out ' +
+                         'and submit it for review.</p>' +
+                 '</div>');
 }
 
 var home = mount(

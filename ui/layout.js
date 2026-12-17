@@ -36,6 +36,62 @@ function nextLocalId(model) {
 
 /* {{demo-js}} */
 
+/* ---- Lookups ----
+   Only `accepted` rows are part of a portfolio; submissions waiting
+   for the originator's review are counted separately. */
+
+function byPosition(a, b) { return a.position - b.position; }
+function isAccepted(row) { return row.status === "accepted"; }
+
+function findBy(model, key, value) {
+    return loadLocal(model).filter(function (row) { return row[key] === value; })[0];
+}
+
+function partyById(id) { return findBy("parties", "id", id); }
+
+/* Root components: the portfolios. */
+function portfolios() {
+    return loadLocal("components").filter(function (c) { return c.parent_id === null; }).sort(byPosition);
+}
+
+/* Every component under a root (not the root itself), any depth. */
+function descendantsOf(rootId) {
+    var all = loadLocal("components"), out = [], frontier = [rootId];
+    while (frontier.length) {
+        var id = frontier.shift();
+        all.forEach(function (c) {
+            if (c.parent_id === id) { out.push(c); frontier.push(c.id); }
+        });
+    }
+    return out;
+}
+
+/* Rows of a model that hang off a portfolio's components (root included). */
+function rowsInPortfolio(model, rootId) {
+    var ids = [rootId].concat(descendantsOf(rootId).map(function (c) { return c.id; }));
+    return loadLocal(model).filter(function (r) { return ids.indexOf(r.component_id) !== -1; });
+}
+
+/* Submissions in a portfolio still waiting for review. */
+function pendingIn(rootId) {
+    var rows = descendantsOf(rootId)
+        .concat(rowsInPortfolio("positions", rootId))
+        .concat(rowsInPortfolio("tasks", rootId))
+        .concat(rowsInPortfolio("investments", rootId));
+    var positionIds = rowsInPortfolio("positions", rootId).map(function (p) { return p.id; });
+    rows = rows.concat(loadLocal("appointments").filter(function (a) { return positionIds.indexOf(a.position_id) !== -1; }));
+    return rows.filter(function (r) { return r.status === "submitted"; }).length;
+}
+
+/* ---- Shared helpers ---- */
+
+var CURRENCY = "R";  /* South African rand */
+
+/* R250,000: thousands grouped, cents only when there are some. */
+function money(amount) {
+    return CURRENCY + Number(amount).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ",").replace(/\.00$/, "");
+}
+
 /* ---- Addresses ----
    Every view has a path under the site's base (the <base href> the
    build writes). There is one view for now:  ""  home. GitHub Pages
@@ -115,6 +171,7 @@ function openHome() {
 
 function start() {
     seedDemo();
+    home.portfolios = portfolios();
     applyRoute();
 }
 

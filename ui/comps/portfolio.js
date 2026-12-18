@@ -261,38 +261,61 @@ function investmentRow(i) {
            '</li>';
 }
 
-/* Part of the stake up for investment, priced by its originator; an
-   accepted offering can be bought by anyone but the originator. */
+/* Investors: the originator holding a component opens its free stake
+   with an offering (at the share value, or their own price); each
+   purchase takes a third of what is still free. */
 function offeringSection(c, offerings) {
     var me = actingPartyId(), isHolder = originatorOf(c.id) === me;
-    if (!offerings.length && !isHolder) return "";
+    var open = offeringOf(c.id), pending = offerings.filter(isSubmitted), bought = rowsOn("purchases", c.id);
+    if (!open && !pending.length && !bought.length && !isHolder) return "";
+    var free = stakeLeft(c.id), next = nextTranche(c.id), per = open ? offeringPrice(open) : null;
+    var value = shareValue(rootOf(c.id).company_id), canBuy = next && next.price !== null && !isHolder;
     return '<section class="block">' +
-               '<div class="block__head"><h3>Offered for investment</h3>' +
-                   (isHolder ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'offering\', componentId: ' +
-                       c.id + ' })">+ Offer part of the stake</button>' : '') +
+               '<div class="block__head"><h3>Investors</h3>' +
+                   (isHolder && !open && !pending.length ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'offering\', componentId: ' +
+                       c.id + ' })">+ Open to investors</button>' : '') +
                '</div>' +
-               (offerings.length ? '<ul class="rows">' + offerings.map(function (o) { return offeringRow(c, o, me); }).join("") + '</ul>'
-                                 : '<p class="block__empty">Nothing offered. As its originator you can offer part of this stake at a price.</p>') +
+               (open || pending.length ? '<ul class="rows">' : '') +
+               (open ? '<li class="row">' +
+                   '<div class="row__main">' +
+                       '<p class="row__title">Open to investors <span class="row__sub">at ' +
+                           esc(open.price === null || open.price === undefined ? "the share value" : "the originator's price") + '</span></p>' +
+                       '<p class="row__meta">' + esc(pct(free)) + ' of this stake is free (' + esc(pct(companyStake(c.id) * free / 100)) + ' of the company)' +
+                           (next ? ' · the next buyer gets a third: ' + esc(pct(next.stake)) + ' (' + esc(pct(next.percent)) + ' of the company)' : '') +
+                           (per !== null ? ' · ' + esc(money(Math.round(per))) + ' per 1% of the company' +
+                               (value !== null && open.price !== null && open.price !== undefined
+                                   ? ' (' + esc(premium(per * 100, value)) + ' the share value)' : '') : ' · no share value yet: the originator sets a price') + '</p>' +
+                       (open.terms ? '<p class="row__text">' + esc(open.terms) + '</p>' : '') +
+                   '</div>' +
+                   '<div class="row__side">' +
+                       (next && next.price !== null ? '<span class="figure">' + esc(money(next.price)) + '</span>' : '') +
+                       (canBuy ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'purchase\', componentId: ' + c.id + ' })">Buy</button>' : '') +
+                       (isHolder ? '<button class="btn btn--small btn--ghost" type="button" onclick="openSubmit({ kind: \'offering\', componentId: ' + c.id +
+                           ', replacesId: ' + open.id + ' })">Change the price</button>' : '') +
+                   '</div></li>' : '') +
+               pending.map(function (o) {
+                   return '<li class="row is-submitted"><div class="row__main"><p class="row__title">' +
+                              esc(open ? "Price change" : "Open to investors") + ' ' + statusTag(o) + '</p>' +
+                              '<p class="row__meta">' + esc(o.price === null || o.price === undefined ? "At the share value" : money(o.price) + " per 1% of the company") +
+                              ' · by ' + esc(partyName(o.submitted_by)) + ' · accepted by ' + esc(partyName(approverOfSubmission("offerings", o))) + '</p></div></li>';
+               }).join("") +
+               (open || pending.length ? '</ul>' : '') +
+               (bought.length ? '<ul class="rows rows--past">' + bought.slice().reverse().map(function (pu) {
+                   return '<li class="row"><div class="row__main"><p class="row__title">' + esc(partyName(pu.party_id)) + ' bought ' + esc(pct(pu.stake)) +
+                              ' <span class="row__sub">(' + esc(pct(pu.percent)) + ' of the company)</span></p>' +
+                              '<p class="row__meta">' + esc(pu.created_at.slice(0, 10)) + ' · values the company at ' +
+                              esc(money(Math.round(pu.price * 100 / pu.percent))) + '</p></div>' +
+                              '<div class="row__side"><span class="figure">' + esc(money(pu.price)) + '</span></div></li>';
+               }).join("") + '</ul>' : '') +
+               (!open && !pending.length ? '<p class="block__empty">Not open to investors. As its originator you can open its free stake (' +
+                   esc(pct(free)) + ') to them.</p>' : '') +
            '</section>';
 }
 
-function offeringRow(c, o, me) {
-    var bought = purchaseOf(o.id), share = offeringCompanyPct(o), implied = impliedValue(o);
-    var canBuy = isAccepted(o) && !bought && o.submitted_by !== me;
-    return '<li class="row' + (isAccepted(o) ? '' : ' is-submitted') + '">' +
-               '<div class="row__main">' +
-                   '<p class="row__title">' + esc(pct(o.stake)) + ' of this stake <span class="row__sub">(' + esc(pct(share)) + ' of the company)</span> ' +
-                       statusTag(o) + (bought ? ' <span class="tag">Bought</span>' : '') + '</p>' +
-                   (o.terms ? '<p class="row__text">' + esc(o.terms) + '</p>' : '') +
-                   '<p class="row__meta">Offered by ' + esc(partyName(o.submitted_by)) +
-                       (implied ? ' · values the company at ' + esc(money(Math.round(implied))) : '') +
-                       (bought ? ' · bought by ' + esc(partyName(bought.party_id)) + ' on ' + esc(bought.created_at.slice(0, 10)) : '') + '</p>' +
-               '</div>' +
-               '<div class="row__side">' +
-                   '<span class="figure">' + esc(money(o.price)) + '</span>' +
-                   (canBuy ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'purchase\', offeringId: ' + o.id + ' })">Buy</button>' : '') +
-               '</div>' +
-           '</li>';
+/* "20% above" / "10% below" / "at" — a price against the share value. */
+function premium(price, value) {
+    var d = Math.round((price / value - 1) * 100);
+    return d === 0 ? "at" : Math.abs(d) + "% " + (d > 0 ? "above" : "below");
 }
 
 /* The component's budget: its lines in the company ledger. The

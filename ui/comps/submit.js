@@ -1,18 +1,18 @@
 /* ---- submit — the one form for every kind of submission ----
    A dialog opened with openSubmit({ kind, companyId, componentId,
-   parentId, positionId, offeringId, replacesId }). It renders once per
+   parentId, positionId, replacesId }). It renders once per
    opening and is read with FormData on submit, so typing never
    triggers a re-render.
    Some kinds are not submissions but records, saved at once: a new
    company (its starter owns all of it), a new portfolio (an owner
    allocates part of their holding and becomes its originator), a new
-   party, a purchase (an investor buys an accepted offering), a sale
+   party, a purchase (an investor buys from a part open to them), a sale
    (an owner puts what they own up for sale), and the
    ledger lines — revenue, expense, service (kept by the originator
    holding the part) and grant (by an owner). */
 
 var SUBMIT_TITLES = {
-    company: "Start a company", origination: "Apply to originate", offering: "Offer part of the stake",
+    company: "Start a company", origination: "Apply to originate", offering: "Open to investors",
     purchase: "Buy a stake", expense: "Record an expense", service: "Pay another part for a service",
     grant: "Grant to a part", sale: "Sell a stake",
     portfolio: "Start a portfolio", party: "New party", component: "Submit a component",
@@ -32,7 +32,7 @@ function submitTemplate(state) {
                    submitFields(state.kind, was || {}, state) +
                    '<div class="dialog__foot">' +
                        '<button class="btn btn--ghost" type="button" onclick="closeSubmit()">Cancel</button>' +
-                       '<button class="btn" type="submit">' + (submitIsDirect(state.kind) ? 'Save' : 'Submit') + '</button>' +
+                       '<button class="btn" type="submit">' + (state.kind === "purchase" ? 'Buy' : state.kind === "sale" ? 'Put up for sale' : submitIsDirect(state.kind) ? 'Save' : 'Submit') + '</button>' +
                    '</div>' +
                '</form>' +
            '</div>';
@@ -54,10 +54,9 @@ function submitContext(state, was) {
     if (state.kind === "party") return "Adds a party and switches to acting as them.";
     if (state.kind === "company") return who + " will own all of it.";
     if (state.kind === "purchase") {
-        var o = rowById("offerings", state.offeringId), oc2 = componentById(currentId("components", o.component_id));
-        return "As " + who + ", buy " + pct(o.stake) + " of " + oc2.name + "'s stake — " + pct(offeringCompanyPct(o)) +
-               " of the company — for " + money(o.price) + ". The money goes to " + oc2.name + "'s budget, and this " +
-               "price becomes the company's value.";
+        var oc2 = componentById(state.componentId), nx = nextTranche(oc2.id);
+        return "As " + who + ", buy a third of " + oc2.name + "'s free stake: " + pct(nx.stake) + " of it, " + pct(nx.percent) +
+               " of the company, for " + money(nx.price) + ". The money goes to " + oc2.name + "'s budget, and the price sets the share value.";
     }
     if (state.kind === "sale") {
         var v = companyValue(state.companyId);
@@ -67,8 +66,10 @@ function submitContext(state, was) {
     }
     if (state.kind === "offering") {
         var fc = componentById(state.componentId);
-        return "As its originator, offer part of " + fc.name + "'s stake (" + pct(companyStake(fc.id)) + " of the company) " +
-               "at your price. " + partyName(approverOf(fc.id, actingPartyId())) + " accepts the offer; then any investor may buy it.";
+        var sv = shareValue(rootOf(fc.id).company_id);
+        return "As its originator, open " + fc.name + "'s free stake (" + pct(stakeLeft(fc.id)) + " of it) to investors. Each buyer takes a " +
+               "third of what is still free, at the share value" + (sv === null ? " (none yet: set a price)" : " (" + money(Math.round(sv / 100)) + " per 1%)") +
+               " or at your price. " + partyName(approverOf(fc.id, actingPartyId())) + " accepts.";
     }
     if (state.kind === "revenue" || state.kind === "expense" || state.kind === "service") {
         return "From " + componentById(state.componentId).name + "'s budget (" +
@@ -137,15 +138,18 @@ function submitFields(kind, was, state) {
         return field("What", select("kind", kinds, first), "Held stakes are sold through offerings on their part.") +
                '<div class="field-row">' +
                    field("Percent of the company", input("percent", "", "required type=\"number\" min=\"0.0001\" step=\"any\" autofocus")) +
-                   field("Asking price (R)", input("price", "", "required type=\"number\" min=\"1\" step=\"any\""), "For all of it; if it sells, this sets the value.") +
+                   field("Asking price (R)", input("price", "", "type=\"number\" min=\"1\" step=\"any\""),
+                         shareValue(state.companyId) === null ? "For all of it; required while there is no share value. If it sells, it sets the value."
+                         : "For all of it. Leave empty to ask the share value (" + money(Math.round(shareValue(state.companyId) / 100)) + " per 1%); if it sells, it sets the value.") +
                '</div>';
     }
     if (kind === "offering") {
-        return '<div class="field-row">' +
-                   stakeField(state.componentId, "offerings", {}) +
-                   field("Price (R)", input("price", "", "required type=\"number\" min=\"1\" step=\"any\""), "What the stake costs; this sets the value.") +
-               '</div>' +
-               field("Terms", textarea("terms", ""));
+        var sv2 = shareValue(rootOf(state.componentId).company_id);
+        return field("Price per 1% of the company (R)", input("price", was.price === null || was.price === undefined ? "" : was.price,
+                         "type=\"number\" min=\"1\" step=\"any\"" + (sv2 === null ? " required" : "")),
+                     sv2 === null ? "There is no share value yet: your price sets the first one."
+                                  : "Leave empty to sell at the share value (" + money(Math.round(sv2 / 100)) + " per 1%); ask more when demand is high, less when it is low.") +
+               field("Terms", textarea("terms", was.terms));
     }
     if (kind === "revenue" || kind === "expense" || kind === "service" || kind === "grant") {
         var companyId = state.companyId || rootOf(state.componentId).company_id;
@@ -220,7 +224,7 @@ function submitFields(kind, was, state) {
 
 var submit = mount(
     document.getElementById("submit"),
-    { kind: null, companyId: null, componentId: null, parentId: null, positionId: null, offeringId: null, replacesId: null },
+    { kind: null, companyId: null, componentId: null, parentId: null, positionId: null, replacesId: null },
     submitTemplate
 );
 
@@ -229,7 +233,6 @@ function openSubmit(opts) {
     submit.componentId = opts.componentId || null;
     submit.parentId = opts.parentId || null;
     submit.positionId = opts.positionId || null;
-    submit.offeringId = opts.offeringId || null;
     submit.replacesId = opts.replacesId || null;
     submit.kind = opts.kind;
     Promise.resolve().then(function () {           // after the render
@@ -296,12 +299,13 @@ function sendSubmit(event) {
     }
     if (kind === "sale") {
         closeSubmit();
-        listSale(submit.companyId, get("kind"), Number(get("percent")), Number(get("price")));
+        var sv3 = shareValue(submit.companyId), pc = Number(get("percent"));
+        listSale(submit.companyId, get("kind"), pc, get("price") ? Number(get("price")) : sv3 === null ? 0 : Math.round(sv3 * pc) / 100);
         return false;
     }
     if (kind === "purchase") {
         closeSubmit();
-        buyOffering(submit.offeringId);
+        buyTranche(submit.componentId);
         return false;
     }
     if (kind === "revenue" || kind === "expense" || kind === "service" || kind === "grant") {
@@ -330,7 +334,7 @@ function sendSubmit(event) {
     } else if (kind === "origination") {
         fields = { component_id: submit.componentId, party_id: me };
     } else if (kind === "offering") {
-        fields = { component_id: submit.componentId, stake: Number(get("stake")), price: Number(get("price")), terms: get("terms") };
+        fields = { component_id: was ? was.component_id : submit.componentId, price: numberOrNull(get("price")), terms: get("terms") };
     } else if (kind === "appointment") {
         fields = { position_id: submit.positionId, party_id: me, starts_on: get("starts_on"), ends_on: null };
     } else if (kind === "task") {

@@ -1,5 +1,7 @@
 # Acceptance comes from above; value comes from sales; money moves through one ledger
 
+_Partly superseded by ADR 0005: owners are no longer in the approver chain, and investors buy thirds of a part's free stake instead of fixed offerings._
+
 **Acceptance from above.** No one accepts their own submission. The approver is the first
 party up a chain who isn't the submitter: the component's own originator, then each own
 originator further up the tree, then the company's owners by holding (largest first). So

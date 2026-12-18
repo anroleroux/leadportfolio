@@ -63,7 +63,7 @@ function queueItem(item) {
 function submissionTitle(model, row) {
     if (model === "components") return row.name;
     if (model === "originations") return partyName(row.party_id) + " to originate " + componentById(currentId("components", row.component_id)).name;
-    if (model === "offerings") return pct(row.stake) + " of " + componentById(currentId("components", row.component_id)).name + " for " + money(row.price);
+    if (model === "offerings") return "Open " + componentById(currentId("components", row.component_id)).name + " to investors";
     if (model === "positions") return row.title;
     if (model === "tasks") return row.title;
     if (model === "appointments") {
@@ -76,9 +76,9 @@ function submissionTitle(model, row) {
 function submissionDetail(model, row) {
     if (model === "components") return KIND_LABELS[row.kind] + " · stake " + pct(row.stake) + " — " + row.summary;
     if (model === "offerings") {
-        var v = impliedValue(row);
-        return pct(offeringCompanyPct(row)) + " of the company" + (v ? ", valuing it at " + money(Math.round(v)) : "") +
-               (row.terms ? " — " + row.terms : "");
+        var has = row.price !== null && row.price !== undefined;
+        return (has ? money(row.price) + " per 1% of the company, valuing it at " + money(row.price * 100) : "At the share value") +
+               "; each buyer takes a third of the free stake" + (row.terms ? " — " + row.terms : "");
     }
     if (model === "originations") {
         var c = currentId("components", row.component_id);

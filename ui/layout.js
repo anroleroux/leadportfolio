@@ -195,25 +195,17 @@ function authorityOf(componentId) {
     return originatorOf(componentId);
 }
 
-/* Who accepts what `submitterId` submits (or confirms what they did)
-   on a component: never the submitter themselves. The chain runs up
-   the originators of the component and its ancestors, then the
-   company's owners, largest holding first; the first party in it who
-   isn't the submitter decides. Only a company's sole owner, with no
-   one above, accepts their own (ADR 0003). */
+/* Who accepts a submission on a component: the first originator up
+   the tree — its own, then each own originator above — who isn't the
+   submitter. The originator at the top stays in control: with no one
+   above them, they accept their own (see docs/edge-cases.md). */
 function approverOf(componentId, submitterId) {
-    var chain = [], c = componentById(componentId), guard = 0, root = null;
+    var chain = [], c = componentById(componentId), guard = 0;
     while (c && guard++ < 100) {
         var own = ownOriginatorOf(c.id);
         if (own && chain.indexOf(own) === -1) chain.push(own);
-        if (c.parent_id === null) { root = c; break; }
+        if (c.parent_id === null) break;
         c = componentById(currentId("components", c.parent_id));
-    }
-    if (root) {
-        var owned = ownershipOf(root.company_id);
-        Object.keys(owned).filter(function (k) { return k !== "company" && owned[k].direct > 0.00001; })
-            .sort(function (a, b) { return owned[b].direct - owned[a].direct; })
-            .forEach(function (k) { if (chain.indexOf(Number(k)) === -1) chain.push(Number(k)); });
     }
     var other = chain.filter(function (p) { return p !== submitterId; })[0];
     return other || (chain.indexOf(submitterId) !== -1 ? submitterId : null);
@@ -245,7 +237,7 @@ var ORIGINATOR_STAKE = 2;
 
    Within a component's stake: ORIGINATOR_STAKE is earned by its first
    originator (held by the originator holding it until it has one);
-   offerings, once bought, are the buyer's; children and tasks take
+   purchases are their buyers'; children and tasks take
    their parts; the rest is held by the originator. A completed task's
    stake is earned by whoever did it — unless they held a paid position
    on the component then, when it stays with the originator. Only
@@ -283,7 +275,7 @@ function stakeTakers(componentId) {
     return {
         components: childrenOf(componentId).filter(isAccepted),
         tasks: rowsOn("tasks", componentId).filter(isAccepted),
-        offerings: rowsOn("offerings", componentId).filter(isAccepted)
+        purchases: rowsOn("purchases", componentId)
     };
 }
 
@@ -314,7 +306,10 @@ function earnerOf(t) {
     return heldPositionOn(t.assignee_id, currentId("components", t.component_id), t.completed_at) ? null : t.assignee_id;
 }
 
-function purchaseOf(offeringId) { return findBy("purchases", "offering_id", offeringId) || null; }
+/* A component's open offering (accepted, current), or null. */
+function offeringOf(componentId) {
+    return rowsOn("offerings", componentId).filter(isAccepted)[0] || null;
+}
 
 /* Hand out a component's stake (pct, percent of the company) to its
    owners by calling add(partyId, "held" | "earned" | "bought", pct). */
@@ -332,10 +327,9 @@ function spreadStake(c, pct, add) {
         var earner = earnerOf(t);
         add(earner || holder, earner ? "earned" : "held", pct * t.stake / 100);
     });
-    takers.offerings.forEach(function (o) {
-        left -= o.stake;
-        var bought = purchaseOf(o.id);
-        add(bought ? bought.party_id : holder, bought ? "bought" : "held", pct * o.stake / 100);
+    takers.purchases.forEach(function (pu) {
+        left -= pu.stake;
+        add(pu.party_id, "bought", pct * pu.stake / 100);
     });
     add(holder, "held", pct * Math.max(0, left) / 100);
 }
@@ -456,29 +450,45 @@ function pct(value) {
 }
 
 /* ---- Value ----
-   Only originators price stakes, by offering them; a company's value
-   is what the latest purchase implies: price ÷ the share of the
-   company bought. */
+   Shares are valued globally: one value per company, set for now by
+   the latest sale (`shareValue` is the seam for a better price
+   mechanism, see the README). A component's originator opens its free
+   stake to investors with an offering, at the share value or at their
+   own price per 1% of the company; each purchase takes a third of what
+   is still free (`trancheOf`), so the stake is never used up. */
 
-/* The share of the company an offering is, and what it implies. */
-function offeringCompanyPct(o) {
-    return companyStake(currentId("components", o.component_id)) * o.stake / 100;
+/* Rand per 1% of the company an offering sells at, or null. */
+function offeringPrice(o) {
+    if (o.price !== null && o.price !== undefined) return o.price;
+    var v = shareValue(rootOf(currentId("components", o.component_id)).company_id);
+    return v === null ? null : v / 100;
 }
 
-function impliedValue(o) {
-    var share = offeringCompanyPct(o);
-    return share > 0 ? o.price * 100 / share : null;
+/* How much of a component's free stake one purchase takes. */
+function trancheOf(free) {
+    return free / 3;
 }
 
-/* The latest sale in a company — an offering bought, or a stake sold
-   on to another party (a buy-back sets no price: it pays the value) —
-   as { at, buyer, seller, percent, price, what, value }, or null. */
+/* The next purchase from a component: { stake (% of its stake), percent
+   (of the company), price }, or null when it can't be bought. */
+function nextTranche(componentId) {
+    var o = offeringOf(componentId), free = stakeLeft(componentId);
+    if (!o || free <= 0) return null;
+    var stake = Math.round(trancheOf(free) * 1e6) / 1e6, percent = companyStake(componentId) * stake / 100;
+    var per = offeringPrice(o);
+    return { stake: stake, percent: percent, price: per === null ? null : Math.round(per * percent * 100) / 100 };
+}
+
+/* The latest sale in a company — a purchase from a component, or a
+   stake sold on to another party (a buy-back pays the value, so it
+   sets none) — as { at, buyer, seller, percent, price, what, value },
+   or null. */
 function latestSale(companyId) {
     var sales = loadLocal("purchases").map(function (pu) {
-        var o = rowById("offerings", pu.offering_id), root = o && rootOf(currentId("components", o.component_id));
+        var c = currentId("components", pu.component_id), root = rootOf(c);
         return root && root.company_id === companyId
-            ? { at: pu.created_at, buyer: pu.party_id, seller: o.submitted_by, percent: offeringCompanyPct(o), price: o.price,
-                what: pct(o.stake) + " of " + componentById(currentId("components", o.component_id)).name, value: impliedValue(o) }
+            ? { at: pu.created_at, buyer: pu.party_id, seller: originatorOf(c), percent: pu.percent, price: pu.price,
+                what: pct(pu.stake) + " of " + componentById(c).name, value: Math.round(pu.price * 100 / pu.percent) }
             : null;
     }).filter(Boolean).concat(salesOf(companyId).filter(function (sa) { return sa.status === "sold"; }).map(function (sa) {
         return { at: sa.closed_at, buyer: sa.buyer_id, seller: sa.seller_id, percent: sa.percent, price: sa.paid,
@@ -487,10 +497,14 @@ function latestSale(companyId) {
     return sales[0] || null;
 }
 
-function companyValue(companyId) {
+/* The company's share value — the seam for a price mechanism. Now:
+   what the latest sale implies, none before the first. */
+function shareValue(companyId) {
     var sale = latestSale(companyId);
     return sale ? sale.value : null;
 }
+
+function companyValue(companyId) { return shareValue(companyId); }
 
 /* What a percent of a company is worth at its latest sale. */
 function worth(companyId, pct) {
@@ -653,13 +667,17 @@ function canAccept(model, row) {
 /* Why a submission can't be accepted yet, or null. */
 function acceptBlocker(model, row) {
     var holder = model === "components" ? (row.parent_id === null ? null : currentId("components", row.parent_id))
-               : (model === "tasks" || model === "offerings") ? currentId("components", row.component_id) : null;
+               : model === "tasks" ? currentId("components", row.component_id) : null;
     if (holder !== null) {
         var left = stakeLeft(holder, model, row.replaces_id);
         if ((row.stake || 0) > left) return "Only " + pct(left) + " of the stake is left";
     }
     if (model === "offerings" && originatorOf(currentId("components", row.component_id)) !== row.submitted_by) {
-        return "Only the originator holding it can offer its stake";
+        return "Only the originator holding it can open it to investors";
+    }
+    if (model === "offerings") {
+        var open = offeringOf(currentId("components", row.component_id));
+        if (open && open.id !== row.replaces_id) return "Already open to investors: suggest a change to its price instead";
     }
     return null;
 }
@@ -680,18 +698,20 @@ function acceptSubmission(model, id) {
     refresh();
 }
 
-/* An investor buys an accepted, unsold offering at its price. Not a
-   submission: the price was already accepted, the choice is theirs. */
-function buyOffering(id) {
-    var o = rowById("offerings", id), me = actingPartyId();
-    if (!o || !isAccepted(o) || purchaseOf(id) || o.submitted_by === me) return;
-    var at = nowIso(), rows = loadLocal("purchases"), c = currentId("components", o.component_id);
-    var pu = { id: nextLocalId("purchases"), offering_id: id, party_id: me, created_at: at };
+/* An investor buys the next tranche of a component open to
+   investors. Not a submission: the offering was accepted, the choice
+   is theirs. The money goes into the component's budget. */
+function buyTranche(componentId) {
+    var c = currentId("components", componentId), o = offeringOf(c), next = nextTranche(c), me = actingPartyId();
+    if (!o || !next || next.price === null || originatorOf(c) === me) return;
+    var at = nowIso(), rows = loadLocal("purchases");
+    var pu = { id: nextLocalId("purchases"), component_id: c, offering_id: o.id, party_id: me, stake: next.stake,
+               percent: next.percent, price: next.price, created_at: at };
     rows.push(pu);
     saveLocal("purchases", rows);
-    recordTransfer({ company_id: rootOf(c).company_id, kind: "purchase", amount: o.price, to_component_id: c,
+    recordTransfer({ company_id: rootOf(c).company_id, kind: "purchase", amount: next.price, to_component_id: c,
                      party_id: me, source_model: "purchases", source_id: pu.id, on: at.slice(0, 10),
-                     description: pct(o.stake) + " of " + componentById(c).name });
+                     description: pct(next.stake) + " of " + componentById(c).name });
     refresh();
 }
 

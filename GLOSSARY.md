@@ -20,7 +20,7 @@ The percentage of a company a party owns directly.
 _Avoid_: Shares, equity
 
 **Stake**:
-A percentage of a company's ownership attached to a portfolio, a component, a task or an offering, expressed as a part of its parent's stake. Owned by whoever completed the task (unless they did it in a paid position) or bought the offering, otherwise by the originator holding it.
+A percentage of a company's ownership attached to a portfolio, a component, a task or a purchase, expressed as a part of its parent's stake. Owned by whoever completed the task (unless they did it in a paid position) or made the purchase, otherwise by the originator holding it.
 _Avoid_: Share (that is a revenue share), allocation (the act, not the amount)
 
 **Allocation**:
@@ -32,31 +32,35 @@ The stake of a completed task, owned by the party who completed it.
 _Avoid_: Vested, reward
 
 **Originator stake**:
-The 2% of every component's stake for breaking it down: like a task no one else can take, earned by the component's first originator and kept when someone else takes over. It can't be given to a part, a task or an offering.
+The 2% of every component's stake for breaking it down: like a task no one else can take, earned by the component's first originator and kept when someone else takes over. It can't be given to a part, a task or an investor.
 _Avoid_: Fee, commission
 
 **Bought stake**:
-The stake of an offering, owned by the party who bought it.
+A stake owned by the party who bought it: from a component, or from another owner.
+
+**Free stake**:
+What is left of a component's stake after its originator stake, its parts, its tasks and its purchases. Held by its originator, and what investors buy.
+_Avoid_: Float, unallocated
 
 **Offering**:
-Part of a component's stake put up for sale by the originator holding it, at a price they set. Accepted by the authority above them; investors choose whether to buy.
+A component opened to investors by the originator holding it, at the share value or at their own price per 1% of the company. Accepted by the authority above them; investors choose whether to buy.
 _Avoid_: Listing, share issue, round
 
 **Purchase**:
-An investor buying an offering whole. The price goes into the component's budget, and the purchase sets the company's value.
-_Avoid_: Trade, subscription
+An investor buying from a component open to investors: a third of its free stake at that moment, so the stake never runs out. The price goes into the component's budget, and sets the share value.
+_Avoid_: Trade, subscription, tranche (alone)
 
 **Sale**:
-An owner selling what they own outright — a direct holding, or earned or bought stakes — to anyone, at the price they ask. Held stakes are sold through offerings instead.
+An owner selling what they own outright — a direct holding, or earned or bought stakes — to anyone, at the price they ask. Held stakes are sold by opening the part to investors instead.
 _Avoid_: Listing, trade
 
 **Buy-back**:
-The company buying a stake for sale that no one else would buy, at its current value, paid from the company's budget if it can.
+The company buying a stake for sale that no one else would buy, at the share value, paid from the company's budget if it can.
 _Avoid_: Redemption
 
-**Value**:
-What a company is worth, implied by its latest sale (a purchase of an offering, or a sale between parties): the price ÷ the share of the company sold. It prices every holding and stake; none until the first sale.
-_Avoid_: Valuation (no one records it), price, market cap
+**Share value**:
+The one global value of a company's shares, implied for now by its latest sale (a purchase, or a sale between parties): the price ÷ the share of the company sold. It prices every holding and stake, and asking prices default to it; none until the first sale.
+_Avoid_: Valuation (no one records it), market cap
 
 ## Portfolio structure
 
@@ -171,7 +175,7 @@ The approver selecting the next best submission, helped by its scores, to become
 _Avoid_: Approval, rejection
 
 **Approver**:
-Whoever may accept a submission: always an authority above the submitter — the component's own originator, else the next originator up, else the company's owners. Never the submitter, except a sole owner at the very top.
+Whoever may accept a submission: the first originator above the submitter — the component's own, else the next one up. Never the submitter, except the originator at the very top, who stays in control.
 _Avoid_: Reviewer, manager
 
 **Superseded**:

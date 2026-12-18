@@ -24,6 +24,5 @@ its first originator, kept when another originator takes over.
 
 ## Consequences
 
-- Buying a direct holding makes the buyer an owner, so they join the approver chain;
-  a small owner can become the approver above a majority owner's own submissions.
+- Buying a direct holding makes the buyer an owner (no longer in the approver chain, ADR 0005).
 - Nothing yet lets the company sell or reallocate what it bought back.

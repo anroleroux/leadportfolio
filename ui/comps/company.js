@@ -2,8 +2,8 @@
    portfolios ----
    Ownership is worked out from the holdings and the stake tree (see
    ownershipOf): direct holding, stakes held as originator, earned by
-   completing tasks and bought from offerings — all in percent of the
-   company. The value is the one the latest purchase implies. */
+   completing tasks and bought from parts or owners — all in percent of the
+   company. The share value is the one the latest sale implies. */
 
 function companyTemplate(state) {
     if (!state.id) return "";
@@ -57,7 +57,7 @@ function companyTemplate(state) {
                               '<td>' + (w === null ? "—" : esc(money(Math.round(w)))) + '</td></tr>';
                    }).join("") + '</tbody>' +
                '</table>' +
-               '<p class="block__note">Held stakes become earned as tasks are completed, or bought as offerings sell; ' +
+               '<p class="block__note">Held stakes become earned as tasks are completed, or bought as investors buy; ' +
                    'the 2% for breaking a part down is earned by its first originator. ' +
                    'The percentages only move when work is done or stakes are sold; their worth moves with each sale.</p>' +
            '</section>' +

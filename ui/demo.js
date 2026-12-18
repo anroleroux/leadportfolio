@@ -16,7 +16,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 8;
+var DEMO_VERSION = 9;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -162,14 +162,19 @@ var DEMO_HOLDINGS = [
 /* Only originators price stakes, by offering part of one. Karoo
    bought 20% of the MD‑1's stake (0.6% of the company) for R21,000 —
    which values the company at R3.5m. The arm's offering is still open. */
+/* MD-1 opened to investors at the originator's price (R35,000 per 1%
+   of the company, which set the share value at R3.5M when Karoo
+   bought); MD-Arm at the share value; Pieter asks to open the
+   prototype a little below it. */
 var DEMO_OFFERINGS = [
-    { id: 1, component_id: 2, stake: 20, price: 21000, terms: "Ownership only; no say in the product.", sub: [1], by: 1 },
-    { id: 2, component_id: 3, stake: 10, price: 10000, terms: "Ownership only.", sub: [1], by: 1 },
-    { id: 3, component_id: 5, stake: 15, price: 9000, terms: "For tooling.", sub: [2, "submitted"] }
+    { id: 1, component_id: 2, price: 35000, terms: "Ownership only; no say in the product.", sub: [1], by: 1 },
+    { id: 2, component_id: 3, price: null, terms: "Ownership only.", sub: [1], by: 1 },
+    { id: 3, component_id: 5, price: 30000, terms: "For tooling.", sub: [2, "submitted"] }
 ];
 
+/* Karoo bought a third of MD-1's free stake (98% then: nothing else takes part of it yet). */
 var DEMO_PURCHASES = [
-    { id: 1, offering_id: 1, party_id: 5, created_at: "2026-12-10T12:00:00Z" }
+    { id: 1, component_id: 2, offering_id: 1, party_id: 5, stake: 32.666667, percent: 0.98, price: 34300, created_at: "2026-12-10T12:00:00Z" }
 ];
 
 /* Sipho puts his earned stake up for sale; no one has bought it yet,
@@ -191,7 +196,7 @@ var DEMO_TRANSFERS = [
     ["expense", 8500, 5, null, null, "2026-11-25", "Motors and drivers", null],
     ["revenue", 12000, null, 7, null, "2026-12-05", "Pilot site survey", null],
     ["levy", 1800, 7, null, null, "2026-12-05", "15% of Pilot site survey", ["transfers", 8]],
-    ["purchase", 21000, null, 2, 5, "2026-12-10", "20% of MD‑1 Mobile Base", ["purchases", 1]]
+    ["purchase", 34300, null, 2, 5, "2026-12-10", "32.67% of MD‑1 Mobile Base", ["purchases", 1]]
 ];
 
 function seedDemo() {

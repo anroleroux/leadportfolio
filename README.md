@@ -5,9 +5,11 @@ A company's owner allocates a **stake** (a percentage of the company) to a
 portfolio; its originator splits that stake over the portfolio's parts and
 their tasks, and hands parts to other originators. Completing a task earns
 its stake (unless it was done in a paid position), and every stake is worth
-more as the company's value grows. Originators may **offer** part of a stake
-for sale at a price they set, and owners may **sell** what they own to
-anyone; the latest sale sets the company's value. If no one buys, the
+more as the company's value grows. Originators may **open** a part's free stake
+to investors — each buyer takes a third of what is still free, so it never
+runs out — and owners may **sell** what they own to anyone. Shares have one
+global **share value**, set by the latest sale; sellers sell at it by
+default, or ask more or less. If no one buys, the
 company buys the stake back at its value, when its budget can pay.
 People can also **invest** money, time or assets on agreed terms, or **work**
 in salaried positions. Money moves through one **ledger** per company.
@@ -36,7 +38,8 @@ whole submission loop:
   part of their holding to it, and becomes its originator.
 - **Portfolio → Structure** — the component tree with each part's stake,
   and for the selected component its stake and worth, its originator
-  (apply to originate it), who owns its stake, offerings (buy one),
+  (apply to originate it), who owns its stake, investors (buy the next
+  third of its free stake, or open it to investors as its originator),
   positions (apply), tasks (each with a stake: anyone takes an open one and
   moves it on; the authority above the one who did it confirms it done, and
   its stake is earned — unless they did it in a paid position), investments,
@@ -64,7 +67,9 @@ bodies plugs a mechanism in (see `docs/adr/`):
 | Function | Now |
 |---|---|
 | `authorityOf(componentId)` → party id | the originator holding the component: its own, else the nearest above |
-| `approverOf(componentId, submitterId)` → party id | the first party up the chain — the component's own originator, each own originator above, then the company's owners by direct holding (largest first) — who isn't the submitter; a sole owner at the top accepts their own (ADR 0003) |
+| `approverOf(componentId, submitterId)` → party id | the first originator up the tree — the component's own, then each own originator above — who isn't the submitter; the originator at the top accepts their own (ADR 0005) |
+| `shareValue(companyId)` → rand \| null | what the latest sale implies; none before the first (a better price mechanism replaces it — see "Share value" below) |
+| `trancheOf(free)` → percent | a third of a component's free stake: what one purchase takes |
 | `combineScores(scores)` → number \| null | the sum of the individual values |
 | `levyRate(companyId)` → fraction | 0.15 of every revenue, to the company's budget |
 
@@ -96,6 +101,7 @@ ui/
   img/     favicon.svg
 make/      tpl.mk (compose macro)  js.map  web.map
 docs/adr/  architecture decisions
+docs/edge-cases.md  open cases, as tests to pass later
 GLOSSARY.md  the domain's terms
 ```
 
@@ -144,7 +150,8 @@ up to more than 100%.
 Of every component's stake, `ORIGINATOR_STAKE` (2%) is reserved for
 breaking it down — like a task that no one else can take — and can't be
 given out. The other 98% is shared by its child components, its tasks and
-its offerings.
+its purchases; what is left is its **free** stake, which an originator
+can open to investors.
 
 Who owns a stake, worked out on read (only accepted rows count):
 
@@ -155,14 +162,13 @@ Who owns a stake, worked out on read (only accepted rows count):
 - a **completed** task's stake belongs to whoever did it (**earned**) —
   unless they held a paid position on that component when it was
   completed: paid work earns no stake, and it stays with the holder;
-- a **bought** offering's stake belongs to its buyer (**bought**);
-- everything else — open tasks, unsold offerings and whatever is not given
-  out — belongs to the **originator holding** it: its own originator if it
+- a **purchase**'s stake belongs to its buyer (**bought**);
+- everything else — open tasks and the free stake — belongs to the **originator holding** it: its own originator if it
   has one, else the nearest originator above (**held**).
 
 So the portfolio's originator owns all of it at first; accepting someone
 else as originator of a part hands that part's stake over; completing tasks
-and selling offerings turn held stakes into earned and bought ones. Their
+and purchases turn held stakes into earned and bought ones. Their
 **worth** is the percentage × the company's **value**, which is implied by
 the latest sale: its price ÷ its share of the company.
 
@@ -170,7 +176,7 @@ Then **sales** move what is owned outright between parties: a direct
 holding sold stays direct (the buyer becomes an owner), an earned or
 bought stake sold becomes the buyer's **bought** stake, and a stake the
 company buys back is the company's own. Held stakes can't be sold this
-way — they are sold through offerings.
+way — they are sold by opening the part to investors.
 
 ### Submission fields
 
@@ -180,9 +186,9 @@ fields. Anyone may submit. Submissions are never rejected: parties
 **score** them, and the scores help the **approver** select the next best
 item to **accept**. The approver is always an authority *above* the
 submitter, never the submitter: the component's own originator, else the
-next own originator up the tree, else the company's owners (largest holding
-first). Only a sole owner submitting at the top, with no one above, accepts
-their own (`approverOf`, ADR 0003). Submissions don't necessarily compete; ones not accepted simply
+next own originator up the tree. The originator at the top stays in
+control: with no one above them, they accept their own (`approverOf`,
+ADRs 0003 and 0005; who checks them is an open edge case). Submissions don't necessarily compete; ones not accepted simply
 stay `submitted`. Only `accepted` rows count as part of the portfolio
 (budget, breakdown, who holds what).
 
@@ -283,35 +289,40 @@ origination (by `accepted_at`); without one, the nearest originator above
 
 ### `offerings`
 
-Part of a component's stake put up for sale. Only the originator holding
-the component may offer (it is their stake that is sold), and they set the
-price; the approver above them accepts the offering before it can be
-bought. Investors choose whether to buy.
+A component opened to investors: its free stake is for sale, at the share
+value or at the originator's own price. Only the originator holding the
+component may open it (it is their held stake that is sold); the approver
+above them accepts. One accepted offering per component at a time — a new
+price is a change to it (`replaces_id`).
 
 | Field | Type | Notes |
 |---|---|---|
 | `id` | integer | PK |
 | `component_id` | integer | → `components.id` |
-| `stake` | number | percent of the component's stake; counts against its 98% like a child's or a task's |
-| `price` | number | rand, for the whole offering |
+| `price` | number \| null | rand per 1% of the company; null = at the share value (required while there is none) |
 | `terms` | text | in words |
 | `created_at` | text | |
 | + submission fields | | `submitted_by` must be the originator holding the component |
 
-An accepted offering with no purchase is **open**.
-
 ### `purchases`
 
-An investor buying an accepted offering, whole. Not a submission: buying is
-the investor's choice. The price goes into the component's budget (a
+An investor buying from a component open to them. Each purchase takes a
+third (`trancheOf`) of the component's free stake at that moment, so the
+first buyer of a 28% free stake gets 9.33%, the next a third of the 18.67%
+left, and the stake never runs out. Not a submission: buying is the
+investor's choice. The price goes into the component's budget (a
 `purchase` transfer), the stake becomes the buyer's (**bought**), and the
-latest purchase sets the company's value.
+price sets the share value.
 
 | Field | Type | Notes |
 |---|---|---|
 | `id` | integer | PK |
-| `offering_id` | integer | → `offerings.id`; unique (one purchase per offering) |
-| `party_id` | integer | → `parties.id`; the buyer, not the offering's submitter |
+| `component_id` | integer | → `components.id` |
+| `offering_id` | integer | → `offerings.id`; the price it was bought at |
+| `party_id` | integer | → `parties.id`; the buyer, not the originator holding the component |
+| `stake` | number | percent of the component's stake: a third of what was free |
+| `percent` | number | of the company, at the time |
+| `price` | number | rand paid: the offering's price per 1% × `percent` |
 | `created_at` | text | orders sales: the latest sets the value |
 
 ### `positions`
@@ -382,7 +393,7 @@ Resources put into a component at risk, on terms fixed when offered.
 | `description` | text | what is put in, e.g. "CNC machining, 40 h" |
 | `value` | number | rand value; for `money` the amount itself |
 | `hours` | number \| null | for `time` only |
-| `return_kind` | text | `none` \| `repayment` \| `revenue_share` \| `in_kind` (ownership is bought through `offerings`, not invested for) |
+| `return_kind` | text | `none` \| `repayment` \| `revenue_share` \| `in_kind` (ownership is bought through `purchases`, not invested for) |
 | `return_rate` | number \| null | percent: interest for `repayment`, share for `revenue_share`; null otherwise |
 | `return_terms` | text | the terms in words |
 | `created_at` | text | |
@@ -440,7 +451,7 @@ submitted, and never edited.
 | `kind` | From → to | Recorded by |
 |---|---|---|
 | `investment` | outside → a component | accepting a `money` investment |
-| `purchase` | outside → a component | buying an offering |
+| `purchase` | outside → a component | buying from a component open to investors |
 | `revenue` | outside → a component | the originator holding it |
 | `levy` | a component → the company | automatically with each revenue, `levyRate` of it |
 | `grant` | the company → a component | an owner |
@@ -468,21 +479,44 @@ mechanism can recombine them later. Scores are anonymous to other parties:
 - **Budget** of a component (or of the company) = the sum of its ledger:
   transfers into it less transfers out of it. Pay isn't in the ledger yet:
   the screens show **pay / month** (weekly pay × 52 / 12) beside it.
-- **Value** of a company = the latest sale's price × 100 ÷ its percent of
-  the company — a purchase of an offering or a `sold` sale (a buy-back
-  pays the value, so sets none); none until the first sale.
+- **Share value** of a company (`shareValue`) = the latest sale's price ×
+  100 ÷ its percent of the company — a purchase or a `sold` sale (a
+  buy-back pays the value, so sets none); none until the first sale.
+  Asking prices default to it.
 - **Originator** of a component = its latest accepted origination's party,
   else the nearest above.
 - **Ownership** of a company per party = direct + held + earned + bought
   (see "Ownership — stakes"), after sales, and its **worth** at the
   company's value. What the company bought back is shown as its own.
 - **Owners** = parties with a direct holding left, holdings plus direct
-  holdings bought, less allocations and direct holdings sold.
+  holdings bought, less allocations and direct holdings sold. Owners
+  allocate to portfolios and grant from the company budget; they are not
+  in the approver chain.
+
+### Share value — proposed mechanism
+
+Not built; `shareValue` is where it plugs in. One global reference price
+per company, with sellers free to ask around it:
+
+1. **Reference price** = the rand-weighted average price per 1% over the
+   trades of a trailing window (say 90 days): each trade counts by its
+   amount, so a tiny trade at a silly price barely moves it (edge case 1).
+   Before any trade, an estimate stands in (a formula from revenue, or the
+   originators' first prices).
+2. **Asks** default to the reference; a seller may ask within a band
+   (say ±25%) — or freely, if sellers are to be in control.
+3. **Bids**: buyers may post what they would pay. A bid at or above an ask
+   trades. Open bids above the reference and asks that sell fast show
+   demand; the reference follows the trades.
+4. **Decay**: an ask that sits unsold steps down toward the reference (and
+   below it, slowly), so prices fall when demand is low.
+5. **Floor**: the company's buy-back at the reference, while its budget
+   can pay, limits how far a stake can fall.
 
 Not modelled yet, by decision: actual payouts (the ledger records money,
 it doesn't move it), pay settlement per period through the ledger, how
 returns on investments are paid, what the company does with stakes it
-bought back, how scores are produced, and the decision/pay mechanisms that will
+bought back (see `docs/edge-cases.md` for these and other open cases), how scores are produced, and the decision/pay mechanisms that will
 later replace the originators' authority.
 
 ### Seeding
@@ -491,7 +525,9 @@ later replace the originators' authority.
 Robotics, allocates 10% to the "Medium duty robotics product range" and
 splits it; Pieter originates the prototype project, Sipho has earned one
 task's stake, Lerato's firmware was done in her paid position, Karoo bought
-an offered 20% of MD‑1 (setting the value at R3.5M), Sipho has put his
+a third of MD‑1's free stake at R35,000 per 1% (setting the value at
+R3.5M), MD‑Arm is open at the share value, Pieter asks to open the
+prototype a little below it, Sipho has put his
 earned stake up for sale (the company can't buy it back yet), and the
 ledger holds
 investments, a grant, a service payment, an expense and a revenue with its

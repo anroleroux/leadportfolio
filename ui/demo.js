@@ -16,7 +16,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 7;
+var DEMO_VERSION = 8;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -172,6 +172,13 @@ var DEMO_PURCHASES = [
     { id: 1, offering_id: 1, party_id: 5, created_at: "2026-12-10T12:00:00Z" }
 ];
 
+/* Sipho puts his earned stake up for sale; no one has bought it yet,
+   and the company's budget can't buy it back yet. */
+var DEMO_SALES = [
+    { id: 1, company_id: 1, seller_id: 4, kind: "earned", percent: 0.048, price: 2000, status: "open",
+      buyer_id: null, paid: null, closed_at: null, created_at: "2026-12-14T09:00:00Z" }
+];
+
 /* The ledger: [kind, amount, from component, to component (null = the
    company's own budget), party, on, description, source]. */
 var DEMO_TRANSFERS = [
@@ -207,6 +214,7 @@ function seedDemo() {
     saveLocal("investments", demoRows("investments", DEMO_INVESTMENTS, { created_at: DEMO_AT }));
     saveLocal("offerings", demoRows("offerings", DEMO_OFFERINGS, { created_at: DEMO_AT }));
     saveLocal("purchases", DEMO_PURCHASES);
+    saveLocal("sales", DEMO_SALES);
     saveLocal("transfers", DEMO_TRANSFERS.map(function (t, i) {
         return { id: i + 1, company_id: 1, kind: t[0], amount: t[1], from_component_id: t[2], to_component_id: t[3],
                  party_id: t[4], source_model: t[7] ? t[7][0] : null, source_id: t[7] ? t[7][1] : null,

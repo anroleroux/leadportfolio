@@ -6,14 +6,15 @@
    Some kinds are not submissions but records, saved at once: a new
    company (its starter owns all of it), a new portfolio (an owner
    allocates part of their holding and becomes its originator), a new
-   party, a purchase (an investor buys an accepted offering), and the
+   party, a purchase (an investor buys an accepted offering), a sale
+   (an owner puts what they own up for sale), and the
    ledger lines — revenue, expense, service (kept by the originator
    holding the part) and grant (by an owner). */
 
 var SUBMIT_TITLES = {
     company: "Start a company", origination: "Apply to originate", offering: "Offer part of the stake",
     purchase: "Buy a stake", expense: "Record an expense", service: "Pay another part for a service",
-    grant: "Grant to a part",
+    grant: "Grant to a part", sale: "Sell a stake",
     portfolio: "Start a portfolio", party: "New party", component: "Submit a component",
     position: "Submit a position", appointment: "Apply for a position", task: "Submit a task",
     investment: "Submit an investment", revenue: "Record revenue"
@@ -41,11 +42,11 @@ function submitModel(kind) {
     return { company: "companies", origination: "originations", offering: "offerings", purchase: "purchases",
              portfolio: "components", component: "components", position: "positions", appointment: "appointments",
              task: "tasks", investment: "investments", party: "parties",
-             revenue: "transfers", expense: "transfers", service: "transfers", grant: "transfers" }[kind];
+             revenue: "transfers", expense: "transfers", service: "transfers", grant: "transfers", sale: "sales" }[kind];
 }
 
 function submitIsDirect(kind) {
-    return ["company", "portfolio", "party", "purchase", "revenue", "expense", "service", "grant"].indexOf(kind) !== -1;
+    return ["company", "portfolio", "party", "purchase", "revenue", "expense", "service", "grant", "sale"].indexOf(kind) !== -1;
 }
 
 function submitContext(state, was) {
@@ -57,6 +58,12 @@ function submitContext(state, was) {
         return "As " + who + ", buy " + pct(o.stake) + " of " + oc2.name + "'s stake — " + pct(offeringCompanyPct(o)) +
                " of the company — for " + money(o.price) + ". The money goes to " + oc2.name + "'s budget, and this " +
                "price becomes the company's value.";
+    }
+    if (state.kind === "sale") {
+        var v = companyValue(state.companyId);
+        return "As " + who + ", put what you own of " + companyById(state.companyId).name + " up for sale at your price; anyone may buy it. " +
+               "If no one does, you can sell it to the company at its current value" + (v === null ? "" : " (" + money(Math.round(v)) + " for 100%)") +
+               ", if its budget can pay.";
     }
     if (state.kind === "offering") {
         var fc = componentById(state.componentId);
@@ -121,6 +128,18 @@ function submitFields(kind, was, state) {
                field("Summary", textarea("summary", ""));
     }
     if (kind === "origination" || kind === "purchase") return "";
+    if (kind === "sale") {
+        var me = actingPartyId(), kinds = {}, first = null;
+        Object.keys(SALE_KINDS).forEach(function (k) {
+            var left = sellable(state.companyId, me, k);
+            if (left > 0) { kinds[k] = SALE_KINDS[k] + " — " + pct(left) + " to sell"; first = first || k; }
+        });
+        return field("What", select("kind", kinds, first), "Held stakes are sold through offerings on their part.") +
+               '<div class="field-row">' +
+                   field("Percent of the company", input("percent", "", "required type=\"number\" min=\"0.0001\" step=\"any\" autofocus")) +
+                   field("Asking price (R)", input("price", "", "required type=\"number\" min=\"1\" step=\"any\""), "For all of it; if it sells, this sets the value.") +
+               '</div>';
+    }
     if (kind === "offering") {
         return '<div class="field-row">' +
                    stakeField(state.componentId, "offerings", {}) +
@@ -273,6 +292,11 @@ function sendSubmit(event) {
         saveLocal("originations", origs);
         closeSubmit();
         openPortfolio(root.id, root.id, "structure");
+        return false;
+    }
+    if (kind === "sale") {
+        closeSubmit();
+        listSale(submit.companyId, get("kind"), Number(get("percent")), Number(get("price")));
         return false;
     }
     if (kind === "purchase") {

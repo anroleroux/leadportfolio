@@ -149,7 +149,7 @@ function ownershipBlock(c, companyId) {
                               '<td>' + (w === null ? "—" : esc(money(Math.round(w)))) + '</td></tr>';
                    }).join("") + '</tbody>' +
                '</table>' +
-               '<p class="block__note">' + esc(pct(ORIGINATOR_STAKE)) + ' of every part is its originator\'s, for expanding it. ' +
+               '<p class="block__note">' + esc(pct(ORIGINATOR_STAKE)) + ' of every part is earned by its first originator, for expanding it, and stays theirs when someone else takes it over. ' +
                    'A task done in a paid position earns no stake: it stays with the originator.</p>' +
            '</section>';
 }

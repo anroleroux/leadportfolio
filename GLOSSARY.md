@@ -32,7 +32,7 @@ The stake of a completed task, owned by the party who completed it.
 _Avoid_: Vested, reward
 
 **Originator stake**:
-The 2% of every component's stake kept by the originator holding it, for the effort of breaking it down. It can't be given to a part, a task or an offering.
+The 2% of every component's stake for breaking it down: like a task no one else can take, earned by the component's first originator and kept when someone else takes over. It can't be given to a part, a task or an offering.
 _Avoid_: Fee, commission
 
 **Bought stake**:
@@ -46,8 +46,16 @@ _Avoid_: Listing, share issue, round
 An investor buying an offering whole. The price goes into the component's budget, and the purchase sets the company's value.
 _Avoid_: Trade, subscription
 
+**Sale**:
+An owner selling what they own outright — a direct holding, or earned or bought stakes — to anyone, at the price they ask. Held stakes are sold through offerings instead.
+_Avoid_: Listing, trade
+
+**Buy-back**:
+The company buying a stake for sale that no one else would buy, at its current value, paid from the company's budget if it can.
+_Avoid_: Redemption
+
 **Value**:
-What a company is worth, implied by its latest purchase: the price ÷ the offering's share of the company. It prices every holding and stake; none until the first sale.
+What a company is worth, implied by its latest sale (a purchase of an offering, or a sale between parties): the price ÷ the share of the company sold. It prices every holding and stake; none until the first sale.
 _Avoid_: Valuation (no one records it), price, market cap
 
 ## Portfolio structure

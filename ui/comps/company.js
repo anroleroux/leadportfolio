@@ -12,10 +12,14 @@ function companyTemplate(state) {
     var owned = ownershipOf(co.id);
     var rows = Object.keys(owned).map(function (id) {
         var o = owned[id];
-        return { party: Number(id), direct: o.direct, held: o.held, earned: o.earned, bought: o.bought,
+        return { party: id === "company" ? "company" : Number(id), direct: o.direct, held: o.held, earned: o.earned, bought: o.bought,
                  total: o.direct + o.held + o.earned + o.bought };
     }).filter(function (r) { return r.total > 0.00001; }).sort(function (a, b) { return b.total - a.total; });
-    var isOwner = directHolding(co.id, me) > 0;
+    var isOwner = ((owned[me] || {}).direct || 0) > 0.00001;
+    var canSell = Object.keys(SALE_KINDS).some(function (k) { return sellable(co.id, me, k) > 0; });
+    var sales = salesOf(co.id).filter(function (sa) { return sa.status === "open"; });
+    var closed = salesOf(co.id).filter(function (sa) { return sa.status === "sold" || sa.status === "bought_back"; })
+        .sort(function (a, b) { return a.closed_at < b.closed_at ? 1 : -1; });
     var roots = portfolios(co.id);
     var free = availableHolding(co.id, me);
     var cell = function (v) { return '<td>' + esc(v ? pct(v) : "—") + '</td>'; };
@@ -30,16 +34,19 @@ function companyTemplate(state) {
                '<div><dt>Value</dt><dd>' + (sale ? esc(money(Math.round(sale.value))) : "—") + '</dd></div>' +
                '<div><dt>Company budget</dt><dd>' + esc(money(budgetOf(co.id, null))) + '</dd></div>' +
                '<div><dt>In portfolios</dt><dd>' + esc(pct(roots.filter(isAccepted).reduce(function (s, r) { return s + r.stake; }, 0))) + '</dd></div>' +
-               '<div><dt>Owners</dt><dd>' + rows.length + '</dd></div>' +
+               '<div><dt>Owners</dt><dd>' + rows.filter(function (r) { return r.party !== "company"; }).length + '</dd></div>' +
            '</dl>' +
            '<p class="block__note block__note--lead">' + (sale
-               ? 'Valued by the latest sale: on ' + esc(sale.purchase.created_at.slice(0, 10)) + ' ' + esc(partyName(sale.purchase.party_id)) +
-                 ' bought ' + esc(pct(offeringCompanyPct(sale.offering))) + ' of the company (' + esc(pct(sale.offering.stake)) + ' of ' +
-                 esc(componentById(currentId("components", sale.offering.component_id)).name) + ') for ' + esc(money(sale.offering.price)) + '.'
-               : 'Not valued yet: the company has a value once an investor buys a stake an originator offered.') + '</p>' +
+               ? 'Valued by the latest sale: on ' + esc(sale.at.slice(0, 10)) + ' ' + esc(partyName(sale.buyer)) +
+                 ' bought ' + esc(pct(sale.percent)) + ' of the company (' + esc(sale.what) + ', from ' + esc(partyName(sale.seller)) +
+                 ') for ' + esc(money(sale.price)) + '.'
+               : 'Not valued yet: the company has a value once someone buys a stake an originator offered or an owner sells.') + '</p>' +
 
            '<section class="block">' +
-               '<div class="block__head"><h3>Ownership</h3></div>' +
+               '<div class="block__head"><h3>Ownership</h3>' +
+                   (canSell ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'sale\', companyId: ' + co.id + ' })">' +
+                       'Sell a stake</button>' : '') +
+               '</div>' +
                '<table class="table">' +
                    '<thead><tr><th>Party</th><th>Direct</th><th>Held as originator</th><th>Earned</th><th>Bought</th><th>Total</th><th>Worth</th></tr></thead>' +
                    '<tbody>' + rows.map(function (r) {
@@ -50,8 +57,23 @@ function companyTemplate(state) {
                               '<td>' + (w === null ? "—" : esc(money(Math.round(w)))) + '</td></tr>';
                    }).join("") + '</tbody>' +
                '</table>' +
-               '<p class="block__note">Held stakes become earned as tasks are completed, or bought as offerings sell. ' +
-                   'The percentages only move when work is done or stakes are bought; their worth moves with each sale.</p>' +
+               '<p class="block__note">Held stakes become earned as tasks are completed, or bought as offerings sell; ' +
+                   'the 2% for breaking a part down is earned by its first originator. ' +
+                   'The percentages only move when work is done or stakes are sold; their worth moves with each sale.</p>' +
+           '</section>' +
+
+           '<section class="block">' +
+               '<div class="block__head"><h3>For sale <span class="count">' + sales.length + '</span></h3></div>' +
+               (sales.length ? '<ul class="rows">' + sales.map(function (sa) { return saleRow(sa, me); }).join("") + '</ul>'
+                             : '<p class="block__empty">Nothing for sale. Owners can sell what they own outright — a direct holding, ' +
+                               'earned or bought stakes — to anyone.</p>') +
+               (closed.length ? '<ul class="rows rows--past">' + closed.map(function (sa) {
+                   return '<li class="row"><div class="row__main"><p class="row__title">' + esc(pct(sa.percent)) + ' from ' + esc(partyName(sa.seller_id)) +
+                          ' to ' + esc(sa.status === "sold" ? partyName(sa.buyer_id) : "the company") + '</p>' +
+                          '<p class="row__meta">' + esc(SALE_KINDS[sa.kind]) + ' · ' + esc(sa.closed_at.slice(0, 10)) +
+                          (sa.status === "bought_back" ? ' · bought back at the value' : '') + '</p></div>' +
+                          '<div class="row__side"><span class="figure">' + esc(money(sa.paid)) + '</span></div></li>';
+               }).join("") + '</ul>' : '') +
            '</section>' +
 
            '<section class="block">' +
@@ -73,6 +95,23 @@ function companyTemplate(state) {
                ? '<div class="cards">' + roots.map(portfolioCardTemplate).join("") + '</div>'
                : '<div class="empty"><p class="empty__title">No portfolios yet</p>' +
                      '<p class="empty__text">An owner starts one by allocating part of their holding to it.</p></div>');
+}
+
+/* A stake for sale: buy it, or — for its seller — withdraw it or
+   sell it to the company. */
+function saleRow(sa, me) {
+    var mine = sa.seller_id === me, blocker = buyBackBlocker(sa), back = buyBackAmount(sa);
+    return '<li class="row"><div class="row__main">' +
+               '<p class="row__title">' + esc(pct(sa.percent)) + ' of the company from ' + esc(partyName(sa.seller_id)) + '</p>' +
+               '<p class="row__meta">' + esc(SALE_KINDS[sa.kind]) + ' · listed ' + esc(sa.created_at.slice(0, 10)) +
+                   ' · implies ' + esc(money(Math.round(sa.price * 100 / sa.percent))) + ' for the company' +
+                   (mine ? ' · ' + (blocker ? esc(blocker) : 'the company would pay ' + esc(money(back))) : '') + '</p>' +
+           '</div><div class="row__side"><span class="figure">' + esc(money(sa.price)) + '</span>' +
+               (mine ? '<button class="btn btn--small btn--ghost" type="button" onclick="withdrawSale(' + sa.id + ')">Withdraw</button>' +
+                       '<button class="btn btn--small" type="button" onclick="sellToCompany(' + sa.id + ')"' + (blocker ? ' disabled' : '') +
+                           '>Sell to the company</button>'
+                     : '<button class="btn btn--small" type="button" onclick="buySale(' + sa.id + ')">Buy</button>') +
+           '</div></li>';
 }
 
 /* A portfolio's card: its stake, who originates it, what it holds. */

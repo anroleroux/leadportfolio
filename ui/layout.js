@@ -164,6 +164,16 @@ function ownOriginatorOf(componentId) {
     return mine.length ? mine[0].party_id : null;
 }
 
+/* Whoever first originated a component (earliest accepted
+   origination): they earn its ORIGINATOR_STAKE, and keep it when
+   someone else takes the component over. */
+function firstOriginatorOf(componentId) {
+    var mine = loadLocal("originations").filter(function (o) {
+        return currentId("components", o.component_id) === componentId && isAccepted(o);
+    }).sort(function (a, b) { return a.accepted_at < b.accepted_at ? -1 : 1; });
+    return mine.length ? mine[0].party_id : null;
+}
+
 /* The originator holding a component: its own, else the nearest above. */
 function originatorOf(componentId) {
     var c = componentById(componentId), guard = 0;
@@ -200,9 +210,10 @@ function approverOf(componentId, submitterId) {
         c = componentById(currentId("components", c.parent_id));
     }
     if (root) {
-        loadLocal("holdings").filter(function (h) { return h.company_id === root.company_id && h.percent > 0; })
-            .sort(function (a, b) { return b.percent - a.percent; })
-            .forEach(function (h) { if (chain.indexOf(h.party_id) === -1) chain.push(h.party_id); });
+        var owned = ownershipOf(root.company_id);
+        Object.keys(owned).filter(function (k) { return k !== "company" && owned[k].direct > 0.00001; })
+            .sort(function (a, b) { return owned[b].direct - owned[a].direct; })
+            .forEach(function (k) { if (chain.indexOf(Number(k)) === -1) chain.push(Number(k)); });
     }
     var other = chain.filter(function (p) { return p !== submitterId; })[0];
     return other || (chain.indexOf(submitterId) !== -1 ? submitterId : null);
@@ -232,7 +243,8 @@ var ORIGINATOR_STAKE = 2;
    task's or offering's stake a percent of its component's. All
    percentages here are converted to percent *of the company*.
 
-   Within a component's stake: ORIGINATOR_STAKE is its originator's;
+   Within a component's stake: ORIGINATOR_STAKE is earned by its first
+   originator (held by the originator holding it until it has one);
    offerings, once bought, are the buyer's; children and tasks take
    their parts; the rest is held by the originator. A completed task's
    stake is earned by whoever did it — unless they held a paid position
@@ -250,8 +262,9 @@ function allocatedBy(companyId, partyId) {
         .reduce(function (sum, r) { return sum + r.stake; }, 0);
 }
 
+/* Direct holding still free: not allocated, sold or up for sale. */
 function availableHolding(companyId, partyId) {
-    return directHolding(companyId, partyId) - allocatedBy(companyId, partyId);
+    return sellable(companyId, partyId, "direct");
 }
 
 /* A component's stake as percent of the company. */
@@ -306,8 +319,9 @@ function purchaseOf(offeringId) { return findBy("purchases", "offering_id", offe
 /* Hand out a component's stake (pct, percent of the company) to its
    owners by calling add(partyId, "held" | "earned" | "bought", pct). */
 function spreadStake(c, pct, add) {
-    var holder = originatorOf(c.id), takers = stakeTakers(c.id), left = 100 - ORIGINATOR_STAKE;
-    add(holder, "held", pct * ORIGINATOR_STAKE / 100);
+    var holder = originatorOf(c.id), first = firstOriginatorOf(c.id), takers = stakeTakers(c.id), left = 100 - ORIGINATOR_STAKE;
+    /* Like a task: earned by its first originator, held until it has one. */
+    add(first || holder, first ? "earned" : "held", pct * ORIGINATOR_STAKE / 100);
     takers.components.forEach(function (k) {
         left -= k.stake;
         spreadStake(k, pct * k.stake / 100, add);
@@ -337,8 +351,10 @@ function ownershipTally() {
 }
 
 /* Who owns what of a company: { partyId: { direct, held, earned,
-   bought } }, all in percent of the company. Direct is the holding
-   left after allocating to portfolios. */
+   bought } }, all in percent of the company, plus "company" for what
+   it bought back. Direct is the holding left after allocating to
+   portfolios. Sales then move what was sold to the buyer: a direct
+   holding stays direct, an earned or bought stake becomes bought. */
 function ownershipOf(companyId) {
     var t = ownershipTally();
     loadLocal("holdings").filter(function (h) { return h.company_id === companyId; }).forEach(function (h) {
@@ -348,7 +364,83 @@ function ownershipOf(companyId) {
         t.add(root.submitted_by, "direct", -root.stake);
         spreadStake(root, root.stake, t.add);
     });
+    salesOf(companyId).forEach(function (sa) {
+        if (sa.status !== "sold" && sa.status !== "bought_back") return;
+        t.add(sa.seller_id, sa.kind, -sa.percent);
+        t.add(sa.status === "sold" ? sa.buyer_id : "company", sa.kind === "direct" ? "direct" : "bought", sa.percent);
+    });
     return t.out;
+}
+
+/* ---- Selling stakes ----
+   An owner may sell what they own outright — direct holding, earned
+   or bought stakes (held stakes are sold through offerings) — to
+   anyone, at a price they ask. If no one buys, the company buys it
+   back at its current value, when its budget can pay. */
+
+var SALE_KINDS = { direct: "Direct holding", earned: "Earned stake", bought: "Bought stake" };
+
+function salesOf(companyId) {
+    return loadLocal("sales").filter(function (sa) { return sa.company_id === companyId; });
+}
+
+/* How much of a kind a party may still put up for sale. */
+function sellable(companyId, partyId, kind) {
+    var own = (ownershipOf(companyId)[partyId] || {})[kind] || 0;
+    var listed = salesOf(companyId).filter(function (sa) {
+        return sa.status === "open" && sa.seller_id === partyId && sa.kind === kind;
+    }).reduce(function (sum, sa) { return sum + sa.percent; }, 0);
+    return Math.max(0, Math.round((own - listed) * 1e6) / 1e6);
+}
+
+function listSale(companyId, kind, percent, price) {
+    var me = actingPartyId();
+    if (!SALE_KINDS[kind] || !(percent > 0) || percent > sellable(companyId, me, kind) || !(price > 0)) return;
+    var rows = loadLocal("sales");
+    rows.push({ id: nextLocalId("sales"), company_id: companyId, seller_id: me, kind: kind, percent: percent,
+                price: price, status: "open", buyer_id: null, paid: null, closed_at: null, created_at: nowIso() });
+    saveLocal("sales", rows);
+    refresh();
+}
+
+function buySale(id) {
+    var sa = rowById("sales", id), me = actingPartyId();
+    if (!sa || sa.status !== "open" || sa.seller_id === me) return;
+    updateRow("sales", id, { status: "sold", buyer_id: me, paid: sa.price, closed_at: nowIso() });
+    refresh();
+}
+
+function withdrawSale(id) {
+    var sa = rowById("sales", id);
+    if (!sa || sa.status !== "open" || sa.seller_id !== actingPartyId()) return;
+    updateRow("sales", id, { status: "withdrawn", closed_at: nowIso() });
+    refresh();
+}
+
+/* What the company would pay to buy a sale back: its worth now, or
+   null while the company has no value. */
+function buyBackAmount(sa) {
+    var w = worth(sa.company_id, sa.percent);
+    return w === null ? null : Math.round(w * 100) / 100;
+}
+
+/* Why the company can't buy a sale back, or null. */
+function buyBackBlocker(sa) {
+    var amount = buyBackAmount(sa);
+    if (amount === null) return "The company has no value yet";
+    if (budgetOf(sa.company_id, null) < amount) return "The company budget can't pay " + money(amount) + " yet";
+    return null;
+}
+
+function sellToCompany(id) {
+    var sa = rowById("sales", id);
+    if (!sa || sa.status !== "open" || sa.seller_id !== actingPartyId() || buyBackBlocker(sa)) return;
+    var amount = buyBackAmount(sa), at = nowIso();
+    updateRow("sales", id, { status: "bought_back", paid: amount, closed_at: at });
+    recordTransfer({ company_id: sa.company_id, kind: "buyback", amount: amount, from_component_id: null,
+                     to_component_id: null, party_id: sa.seller_id, source_model: "sales", source_id: sa.id,
+                     on: at.slice(0, 10), description: pct(sa.percent) + " of the company, " + SALE_KINDS[sa.kind].toLowerCase() });
+    refresh();
 }
 
 /* The same, within one component's stake. */
@@ -378,12 +470,20 @@ function impliedValue(o) {
     return share > 0 ? o.price * 100 / share : null;
 }
 
-/* The latest sale in a company: { offering, purchase, value } or null. */
+/* The latest sale in a company — an offering bought, or a stake sold
+   on to another party (a buy-back sets no price: it pays the value) —
+   as { at, buyer, seller, percent, price, what, value }, or null. */
 function latestSale(companyId) {
     var sales = loadLocal("purchases").map(function (pu) {
         var o = rowById("offerings", pu.offering_id), root = o && rootOf(currentId("components", o.component_id));
-        return root && root.company_id === companyId ? { offering: o, purchase: pu, value: impliedValue(o) } : null;
-    }).filter(Boolean).sort(function (a, b) { return a.purchase.created_at < b.purchase.created_at ? 1 : -1; });
+        return root && root.company_id === companyId
+            ? { at: pu.created_at, buyer: pu.party_id, seller: o.submitted_by, percent: offeringCompanyPct(o), price: o.price,
+                what: pct(o.stake) + " of " + componentById(currentId("components", o.component_id)).name, value: impliedValue(o) }
+            : null;
+    }).filter(Boolean).concat(salesOf(companyId).filter(function (sa) { return sa.status === "sold"; }).map(function (sa) {
+        return { at: sa.closed_at, buyer: sa.buyer_id, seller: sa.seller_id, percent: sa.percent, price: sa.paid,
+                 what: SALE_KINDS[sa.kind].toLowerCase() + " sold on", value: sa.paid * 100 / sa.percent };
+    })).sort(function (a, b) { return a.at < b.at ? 1 : -1; });
     return sales[0] || null;
 }
 
@@ -405,9 +505,9 @@ function worth(companyId, pct) {
    (levy, grant, service) and goes out (expense). */
 
 var TRANSFER_IN = ["revenue", "investment", "purchase"];
-var TRANSFER_OUT = ["expense"];
+var TRANSFER_OUT = ["expense", "buyback"];
 var TRANSFER_LABELS = { revenue: "Revenue", investment: "Investment", purchase: "Stake bought", levy: "Levy",
-                        grant: "Grant", service: "Service", expense: "Expense" };
+                        grant: "Grant", service: "Service", expense: "Expense", buyback: "Buy-back" };
 
 function transfersOf(companyId) {
     return loadLocal("transfers").filter(function (t) { return t.company_id === companyId; });
@@ -650,6 +750,7 @@ var RETURN_LABELS = { none: "No return", repayment: "Repayment", revenue_share: 
 var PROGRESS_LABELS = { open: "Open", in_progress: "In progress", done: "Done" };
 
 function partyName(id) {
+    if (id === "company") return "The company (bought back)";
     var p = partyById(id);
     return p ? p.name : "—";
 }
@@ -673,6 +774,7 @@ function counterpart(t, incoming) {
     if (t.party_id && (t.kind === "investment" || t.kind === "purchase")) return "from " + partyName(t.party_id);
     if (t.kind === "revenue") return "from outside";
     if (t.kind === "expense") return "paid out";
+    if (t.kind === "buyback") return "paid to " + partyName(t.party_id);
     return incoming ? "from " + name(t.from_component_id) : "to " + name(t.to_component_id);
 }
 

@@ -128,6 +128,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--amber); outline
 .btn--ghost:hover { background: var(--wash); border-color: var(--ink); }
 .btn--small { font-size: 12px; padding: 5px 10px; border-radius: 6px; }
 .btn--block { width: 100%; justify-content: center; white-space: normal; text-align: center; }
+.btn:disabled, .btn:disabled:hover { opacity: .45; cursor: not-allowed; background: var(--ink); }
 
 .tag {
     display: inline-block; vertical-align: middle; font-family: var(--mono); font-size: 10px; font-weight: 500;
@@ -234,7 +235,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--amber); outline
 .figure--out { color: #9E2A1D; }
 .tag--levy, .tag--grant, .tag--service { background: #E3EEFF; color: #1D4E9E; }
 .tag--revenue, .tag--investment, .tag--purchase { background: #DFF3E5; color: #1E6B3A; }
-.tag--expense { background: #FBE6E3; color: #9E2A1D; }
+.tag--expense, .tag--buyback { background: #FBE6E3; color: #9E2A1D; }
+.rows--past { margin-top: 10px; opacity: .8; }
 
 .chip {
     font-family: var(--mono); font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 0;

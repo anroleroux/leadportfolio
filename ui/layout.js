@@ -44,7 +44,7 @@ function nextLocalId(model) {
    …) are not rewritten either; they are followed to the current
    version with currentId() when read. */
 
-var SUBMISSION_MODELS = ["components", "positions", "appointments", "tasks", "investments"];
+var SUBMISSION_MODELS = ["components", "originations", "positions", "appointments", "tasks", "investments"];
 
 function byPosition(a, b) { return a.position - b.position; }
 function isAccepted(row) { return row.status === "accepted"; }
@@ -64,6 +64,9 @@ function rowById(model, id) { return findBy(model, "id", id); }
 function partyById(id) { return rowById("parties", id); }
 function componentById(id) { return rowById("components", id); }
 function parties() { return loadLocal("parties"); }
+function companies() { return loadLocal("companies"); }
+function companyById(id) { return rowById("companies", id); }
+function companyBySlug(slug) { return findBy("companies", "slug", slug); }
 
 /* Follow accepted replacements from a row to its current version. */
 function currentId(model, id) {
@@ -83,9 +86,11 @@ function componentBySlug(slug) {
     return rows.filter(isAccepted)[0] || rows[0];
 }
 
-/* Root components: the portfolios. */
-function portfolios() {
-    return loadLocal("components").filter(function (c) { return c.parent_id === null && isShown(c); }).sort(byPosition);
+/* Root components: the portfolios, all or one company's. */
+function portfolios(companyId) {
+    return loadLocal("components").filter(function (c) {
+        return c.parent_id === null && isShown(c) && (companyId === undefined || c.company_id === companyId);
+    }).sort(byPosition);
 }
 
 /* A component's shown children, in order. */
@@ -127,6 +132,11 @@ function appointmentsInPortfolio(rootId) {
     return loadLocal("appointments").filter(function (a) { return ids.indexOf(currentId("positions", a.position_id)) !== -1; });
 }
 
+function originationsInPortfolio(rootId) {
+    var ids = [rootId].concat(descendantsOf(rootId).map(function (c) { return c.id; }));
+    return loadLocal("originations").filter(function (o) { return ids.indexOf(currentId("components", o.component_id)) !== -1; });
+}
+
 /* Every submission in a portfolio not yet accepted, as {model, row}. */
 function pendingSubmissions(rootId) {
     var all = loadLocal("components").filter(function (c) {
@@ -136,18 +146,34 @@ function pendingSubmissions(rootId) {
         rowsInPortfolio(m, rootId).forEach(function (r) { all.push({ model: m, row: r }); });
     });
     appointmentsInPortfolio(rootId).forEach(function (r) { all.push({ model: "appointments", row: r }); });
+    originationsInPortfolio(rootId).forEach(function (r) { all.push({ model: "originations", row: r }); });
     return all.filter(function (s) { return isSubmitted(s.row); });
 }
 
 function pendingIn(rootId) { return pendingSubmissions(rootId).length; }
 
-/* A party's current accepted appointments on a component. */
-function holdsPositionOn(partyId, componentId) {
-    return loadLocal("appointments").some(function (a) {
-        var p = rowById("positions", currentId("positions", a.position_id));
-        return a.party_id === partyId && isAccepted(a) && !a.ends_on &&
-               p && currentId("components", p.component_id) === componentId;
-    });
+/* ---- Originators ----
+   Any component can have its own originator: the party of its latest
+   accepted origination. A component without one is held by the
+   nearest originator above it. */
+
+function ownOriginatorOf(componentId) {
+    var mine = loadLocal("originations").filter(function (o) {
+        return currentId("components", o.component_id) === componentId && isAccepted(o);
+    }).sort(function (a, b) { return a.accepted_at < b.accepted_at ? 1 : -1; });
+    return mine.length ? mine[0].party_id : null;
+}
+
+/* The originator holding a component: its own, else the nearest above. */
+function originatorOf(componentId) {
+    var c = componentById(componentId), guard = 0;
+    while (c && guard++ < 100) {
+        var own = ownOriginatorOf(c.id);
+        if (own) return own;
+        if (c.parent_id === null) return null;
+        c = componentById(currentId("components", c.parent_id));
+    }
+    return null;
 }
 
 /* ---- Seams ----
@@ -155,10 +181,9 @@ function holdsPositionOn(partyId, componentId) {
    only these two functions; replace their bodies to plug one in. */
 
 /* Who may accept submissions on a component: for now the originator
-   of its portfolio (ADR 0001). */
+   holding it (ADR 0001, 0002). */
 function authorityOf(componentId) {
-    var root = rootOf(componentId);
-    return root ? root.originator_id : null;
+    return originatorOf(componentId);
 }
 
 /* A submission's combined score from all of its individual scores
@@ -168,6 +193,119 @@ function combineScores(scores) {
 }
 
 var SCORE_SCALE = [1, 2, 3, 4, 5];   // what the score buttons offer
+
+/* ---- Ownership ----
+   A company is owned through holdings (percent of the company). An
+   owner allocates part of their holding to a portfolio as its root
+   stake; every component's stake is a percent of its parent's, and a
+   task's stake a percent of its component's. All percentages here are
+   converted to percent *of the company*.
+
+   Who owns a stake: a completed task's stake belongs to whoever did
+   it; everything else in a component — open tasks' stakes and the part
+   not given to children or tasks — belongs to the originator holding
+   that component. Only accepted components and tasks count. */
+
+function directHolding(companyId, partyId) {
+    return loadLocal("holdings").filter(function (h) { return h.company_id === companyId && h.party_id === partyId; })
+        .reduce(function (sum, h) { return sum + h.percent; }, 0);
+}
+
+/* What an owner has given to portfolios (the roots they started). */
+function allocatedBy(companyId, partyId) {
+    return portfolios(companyId).filter(function (r) { return isAccepted(r) && r.submitted_by === partyId; })
+        .reduce(function (sum, r) { return sum + r.stake; }, 0);
+}
+
+function availableHolding(companyId, partyId) {
+    return directHolding(companyId, partyId) - allocatedBy(companyId, partyId);
+}
+
+/* A component's stake as percent of the company. */
+function companyStake(componentId) {
+    var c = componentById(componentId), pct = 100, guard = 0;
+    while (c && guard++ < 100) {
+        pct = pct * c.stake / 100;
+        if (c.parent_id === null) return pct;
+        c = componentById(currentId("components", c.parent_id));
+    }
+    return 0;
+}
+
+/* Room left in a component's stake (percent of it). */
+function stakeLeft(componentId, exceptModel, exceptId) {
+    var used = childrenOf(componentId).filter(function (c) {
+        return isAccepted(c) && !(exceptModel === "components" && c.id === exceptId);
+    }).concat(rowsOn("tasks", componentId).filter(function (t) {
+        return isAccepted(t) && !(exceptModel === "tasks" && t.id === exceptId);
+    })).reduce(function (sum, r) { return sum + (r.stake || 0); }, 0);
+    return Math.max(0, 100 - used);
+}
+
+/* Hand out a component's stake (pct, percent of the company) to its
+   owners by calling add(partyId, "held" | "earned", pct). */
+function spreadStake(c, pct, add) {
+    var left = 100;
+    childrenOf(c.id).filter(isAccepted).forEach(function (k) {
+        left -= k.stake;
+        spreadStake(k, pct * k.stake / 100, add);
+    });
+    rowsOn("tasks", c.id).filter(isAccepted).forEach(function (t) {
+        if (!t.stake) return;
+        left -= t.stake;
+        if (t.completed_at && t.assignee_id) add(t.assignee_id, "earned", pct * t.stake / 100);
+        else add(originatorOf(c.id), "held", pct * t.stake / 100);
+    });
+    add(originatorOf(c.id), "held", pct * Math.max(0, left) / 100);
+}
+
+function ownershipTally() {
+    var out = {};
+    function add(partyId, key, pct) {
+        if (!partyId || !pct) return;
+        out[partyId] = out[partyId] || { direct: 0, held: 0, earned: 0 };
+        out[partyId][key] += pct;
+    }
+    return { out: out, add: add };
+}
+
+/* Who owns what of a company: { partyId: { direct, held, earned } },
+   all in percent of the company. Direct is the holding left after
+   allocating to portfolios. */
+function ownershipOf(companyId) {
+    var t = ownershipTally();
+    loadLocal("holdings").filter(function (h) { return h.company_id === companyId; }).forEach(function (h) {
+        t.add(h.party_id, "direct", h.percent);
+    });
+    portfolios(companyId).filter(isAccepted).forEach(function (root) {
+        t.add(root.submitted_by, "direct", -root.stake);
+        spreadStake(root, root.stake, t.add);
+    });
+    return t.out;
+}
+
+/* The same, within one component's stake. */
+function ownershipWithin(componentId) {
+    var t = ownershipTally();
+    spreadStake(componentById(componentId), companyStake(componentId), t.add);
+    return t.out;
+}
+
+/* Percentages to show: 2 decimals at most, no trailing zeros. */
+function pct(value) {
+    return (Math.round(value * 100) / 100) + "%";
+}
+
+function latestValuation(companyId) {
+    return loadLocal("valuations").filter(function (v) { return v.company_id === companyId; })
+        .sort(function (a, b) { return a.as_of < b.as_of ? 1 : -1; })[0] || null;
+}
+
+/* What a percent of a company is worth at its latest valuation. */
+function worth(companyId, pct) {
+    var v = latestValuation(companyId);
+    return v ? v.value * pct / 100 : null;
+}
 
 /* ---- Acting party ----
    Offline there is no sign-in: the header picks which party you act
@@ -249,6 +387,7 @@ function myScore(model, id) {
 /* Where a submission sits, for the authority check. */
 function componentOfSubmission(model, row) {
     if (model === "components") return row.parent_id === null ? row.id : currentId("components", row.parent_id);
+    if (model === "originations") return currentId("components", row.component_id);
     if (model === "appointments") {
         var p = rowById("positions", currentId("positions", row.position_id));
         return p ? currentId("components", p.component_id) : null;
@@ -257,7 +396,17 @@ function componentOfSubmission(model, row) {
 }
 
 function canAccept(model, row) {
-    return isSubmitted(row) && authorityOf(componentOfSubmission(model, row)) === actingPartyId();
+    return isSubmitted(row) && authorityOf(componentOfSubmission(model, row)) === actingPartyId() && !acceptBlocker(model, row);
+}
+
+/* Why a submission can't be accepted yet, or null. */
+function acceptBlocker(model, row) {
+    if ((model === "components" && row.parent_id !== null) || model === "tasks") {
+        var holder = model === "tasks" ? currentId("components", row.component_id) : currentId("components", row.parent_id);
+        var left = stakeLeft(holder, model, row.replaces_id);
+        if ((row.stake || 0) > left) return "Only " + pct(left) + " of the stake is left";
+    }
+    return null;
 }
 
 function acceptSubmission(model, id) {
@@ -276,17 +425,27 @@ function takeTask(id) {
     refresh();
 }
 
+/* The authority confirms a done task: its stake is then earned by the
+   assignee. Undone by moving the task on again. */
+function completeTask(id) {
+    var t = rowById("tasks", id);
+    if (!t || t.progress !== "done" || authorityOf(currentId("components", t.component_id)) !== actingPartyId()) return;
+    updateRow("tasks", id, { completed_at: nowIso() });
+    refresh();
+}
+
 function advanceTask(id) {
     var t = rowById("tasks", id), next = { open: "in_progress", in_progress: "done", done: "open" };
-    if (!t || t.assignee_id !== actingPartyId()) return;
-    updateRow("tasks", id, { progress: next[t.progress] });
+    if (!t || t.assignee_id !== actingPartyId() || t.completed_at) return;   // completed is final
+    updateRow("tasks", id, { progress: next[t.progress], completed_at: null });
     refresh();
 }
 
 /* Re-render every view after a change to storage. */
 function refresh() {
     header.rev++;
-    home.portfolios = portfolios();
+    home.rev++;
+    company.rev++;
     portfolio.rev++;
     queue.rev++;
 }
@@ -302,7 +461,7 @@ function money(amount) {
 
 var KIND_LABELS = { portfolio: "Portfolio", program: "Program", project: "Project", product: "Product",
                     service: "Service", capability: "Business capability" };
-var MODEL_LABELS = { components: "Component", positions: "Position", appointments: "Appointment",
+var MODEL_LABELS = { components: "Component", originations: "Originator", positions: "Position", appointments: "Appointment",
                      tasks: "Task", investments: "Investment" };
 var RETURN_LABELS = { none: "No return", repayment: "Repayment", revenue_share: "Revenue share",
                       equity: "Equity", in_kind: "In kind" };
@@ -331,7 +490,8 @@ function returnLine(inv) {
 
 /* ---- Addresses ----
    Every view has a path under the site's base (the <base href> the
-   build writes):  ""  home · "p/<portfolio>"  a portfolio ·
+   build writes):  ""  home · "c/<company>"  a company ·
+   "p/<portfolio>"  a portfolio ·
    "p/<portfolio>/<component>"  one of its components ·
    "p/<portfolio>/submissions"  its submissions. GitHub Pages has no
    routing, so the build also publishes the page as 404.html: any deep
@@ -388,6 +548,8 @@ function applyRoute() {
 
     applyingRoute = true;
     try {
+        var co = parts[0] === "c" && parts[1] && companyBySlug(parts[1]);
+        if (co) return showCompany(co.id);
         var root = parts[0] === "p" && parts[1] && componentBySlug(parts[1]);
         if (root && root.parent_id === null) {
             if (parts[2] === "submissions") return showPortfolio(root.id, root.id, "submissions");
@@ -410,6 +572,7 @@ window.addEventListener("popstate", applyRoute);
 
 function hideViews() {
     home.visible = false;
+    company.id = null;
     portfolio.rootId = null;
     queue.rootId = null;
     closeSubmit();
@@ -417,9 +580,20 @@ function hideViews() {
 
 function showHome() {
     hideViews();
-    home.portfolios = portfolios();
     home.visible = true;
     setTitle(null);
+}
+
+function showCompany(id) {
+    hideViews();
+    company.id = id;
+    setTitle(companyById(id).name);
+}
+
+function openCompany(id) {
+    showCompany(id);
+    go("c/" + companyById(id).slug);
+    window.scrollTo({ top: 0 });
 }
 
 function showPortfolio(rootId, componentId, tab) {
@@ -446,6 +620,7 @@ function openPortfolio(rootId, componentId, tab) {
 
 /* {{header-js}} */
 /* {{home-js}} */
+/* {{company-js}} */
 /* {{portfolio-js}} */
 /* {{queue-js}} */
 /* {{submit-js}} */

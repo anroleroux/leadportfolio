@@ -1,8 +1,12 @@
 /* ============================================================
    demo.js — the offline seed.
 
-   Fills every model in localStorage from one example portfolio, the
-   "Medium duty robotics product range", so a visitor lands on a
+   Fills every model in localStorage from one example: Thandi starts
+   Nkosi Robotics and owns all of it, allocates 10% of the company to
+   the "Medium duty robotics product range" portfolio as its
+   originator, and splits that stake over its parts. Pieter has become
+   originator of the prototype project and Lerato is applying for the
+   arm. So a visitor lands on a
    populated app. All models are rewritten whenever DEMO_VERSION
    changes, so an edit here reaches browsers that already hold an
    older copy. Keep the rows in step with the README's Models section.
@@ -11,7 +15,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 5;
+var DEMO_VERSION = 6;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -51,7 +55,7 @@ function demoRows(model, rows, extra) {
 }
 
 var DEMO_PARTIES = [
-    { id: 1, name: "Thandi Nkosi", kind: "person" },              // originator
+    { id: 1, name: "Thandi Nkosi", kind: "person" },              // owner, portfolio originator
     { id: 2, name: "Pieter van Wyk", kind: "person" },
     { id: 3, name: "Lerato Mokoena", kind: "person" },
     { id: 4, name: "Sipho Dlamini", kind: "person" },
@@ -61,21 +65,29 @@ var DEMO_PARTIES = [
 var DEMO_COMPONENTS = [
     { id: 1, parent_id: null, kind: "portfolio", slug: "md-robotics", name: "Medium duty robotics product range",
       summary: "Mobile bases and arms for 20–100 kg payloads in workshops, farms and warehouses.",
-      originator_id: 1, position: 1, sub: [1] },
+      company_id: 1, stake: 10, position: 1, sub: [1] },
     { id: 2, parent_id: 1, kind: "product", slug: "md-1", name: "MD‑1 Mobile Base",
-      summary: "Four-wheel differential base, 80 kg payload, 6 h runtime.", position: 1, sub: [1] },
+      summary: "Four-wheel differential base, 80 kg payload, 6 h runtime.", stake: 30, position: 1, sub: [1] },
     { id: 3, parent_id: 1, kind: "product", slug: "md-arm", name: "MD‑Arm 6‑axis",
-      summary: "6-axis arm, 10 kg payload, mounts on the MD‑1.", position: 2, sub: [2] },
+      summary: "6-axis arm, 10 kg payload, mounts on the MD‑1.", stake: 25, position: 2, sub: [2] },
     { id: 4, parent_id: 1, kind: "program", slug: "launch-2027", name: "Range launch 2027",
-      summary: "Everything needed to sell the first two products.", position: 3, sub: [1] },
+      summary: "Everything needed to sell the first two products.", stake: 20, position: 3, sub: [1] },
     { id: 5, parent_id: 4, kind: "project", slug: "md-1-prototype", name: "MD‑1 prototype build",
-      summary: "Design, build and test three MD‑1 prototypes.", position: 1, sub: [2] },
+      summary: "Design, build and test three MD‑1 prototypes.", stake: 60, position: 1, sub: [2] },
     { id: 6, parent_id: 4, kind: "project", slug: "certification", name: "Safety certification",
-      summary: "Machinery safety assessment for the MD‑1.", position: 2, sub: [4, "submitted"] },
+      summary: "Machinery safety assessment for the MD‑1.", stake: 25, position: 2, sub: [4, "submitted"] },
     { id: 7, parent_id: 1, kind: "service", slug: "integration", name: "Integration support",
-      summary: "Fitting the range into a customer's site and workflow.", position: 4, sub: [3] },
+      summary: "Fitting the range into a customer's site and workflow.", stake: 10, position: 4, sub: [3] },
     { id: 8, parent_id: 1, kind: "capability", slug: "machining", name: "Precision machining",
-      summary: "In-range machining of drive and joint parts.", position: 5, sub: [5, "submitted"] }
+      summary: "In-range machining of drive and joint parts.", stake: 5, position: 5, sub: [5, "submitted"] }
+];
+
+/* Who originates which part. The portfolio's originator also holds
+   every part below it until someone else is accepted for one. */
+var DEMO_ORIGINATIONS = [
+    { id: 1, component_id: 1, party_id: 1, sub: [1] },
+    { id: 2, component_id: 5, party_id: 2, sub: [2] },              // accepted by Thandi
+    { id: 3, component_id: 3, party_id: 3, sub: [3, "submitted"] }  // Lerato applying for the arm
 ];
 
 var DEMO_POSITIONS = [
@@ -101,20 +113,26 @@ var DEMO_APPOINTMENTS = [
 
 var DEMO_TASKS = [
     { id: 1, component_id: 1, parent_id: null, title: "Break the range down into products and projects",
-      assignee_id: 1, progress: "done", sub: [1] },
-    { id: 2, component_id: 5, parent_id: null, title: "Drive module", assignee_id: 2, progress: "in_progress", sub: [2] },
-    { id: 3, component_id: 5, parent_id: 2, title: "Drive module CAD", assignee_id: 2, progress: "done", sub: [2] },
-    { id: 4, component_id: 5, parent_id: 2, title: "Gearbox selection", assignee_id: 2, progress: "open", sub: [2] },
-    { id: 5, component_id: 5, parent_id: null, title: "Motor controller firmware", assignee_id: 3, progress: "in_progress", sub: [3] },
-    { id: 6, component_id: 5, parent_id: null, title: "Chassis frame", assignee_id: null, progress: "open", sub: [4, "submitted"] },
+      assignee_id: 1, progress: "done", stake: 0, completed_at: "2026-11-04T08:00:00Z", sub: [1] },
+    { id: 2, component_id: 5, parent_id: null, title: "Drive module", assignee_id: 2, progress: "in_progress", stake: 10, sub: [2] },
+    { id: 3, component_id: 5, parent_id: 2, title: "Drive module CAD", assignee_id: 2, progress: "done", stake: 8,
+      completed_at: "2026-12-01T15:00:00Z", sub: [2] },
+    { id: 4, component_id: 5, parent_id: 2, title: "Gearbox selection", assignee_id: 2, progress: "open", stake: 4, sub: [2] },
+    { id: 5, component_id: 5, parent_id: null, title: "Motor controller firmware", assignee_id: 3, progress: "done", stake: 12, sub: [3] },
+    { id: 6, component_id: 5, parent_id: null, title: "Chassis frame", assignee_id: null, progress: "open", stake: 10, sub: [4, "submitted"] },
     { id: 8, component_id: 5, parent_id: null, title: "Chassis frame from aluminium extrusion",
-      assignee_id: null, progress: "open", sub: [5, "submitted"] },
-    { id: 7, component_id: 3, parent_id: null, title: "Arm reach and payload study", assignee_id: null, progress: "open", sub: [3, "submitted"] }
-].map(function (t, i) { t.description = t.description || ""; t.position = i + 1; return t; });
+      assignee_id: null, progress: "open", stake: 10, sub: [5, "submitted"] },
+    { id: 7, component_id: 3, parent_id: null, title: "Arm reach and payload study", assignee_id: null, progress: "open", stake: 5, sub: [3, "submitted"] }
+].map(function (t, i) {
+    t.description = t.description || "";
+    t.completed_at = t.completed_at || null;
+    t.position = i + 1;
+    return t;
+});
 
 var DEMO_INVESTMENTS = [
     { id: 1, component_id: 1, party_id: 1, kind: "money", description: "Seed capital", value: 150000, hours: null,
-      return_kind: "equity", return_rate: 40, return_terms: "40% of the portfolio.", sub: [1] },
+      return_kind: "repayment", return_rate: 0, return_terms: "Repaid from the range's first revenue.", sub: [1] },
     { id: 2, component_id: 2, party_id: 5, kind: "money", description: "Prototype funding", value: 250000, hours: null,
       return_kind: "revenue_share", return_rate: 5, return_terms: "5% of MD‑1 revenue until 2× is returned.", sub: [5] },
     { id: 3, component_id: 5, party_id: 5, kind: "asset", description: "CNC machining, 40 h", value: 32000, hours: null,
@@ -127,6 +145,22 @@ var DEMO_INVESTMENTS = [
       return_kind: "none", return_rate: null, return_terms: "A donation.", sub: [3] }
 ];
 
+var DEMO_COMPANIES = [
+    { id: 1, slug: "nkosi-robotics", name: "Nkosi Robotics",
+      summary: "Robots for small and medium workshops, farms and warehouses." }
+];
+
+/* The founder owns the whole company; 10% of it is allocated to the
+   portfolio (its root stake), out of her holding. */
+var DEMO_HOLDINGS = [
+    { id: 1, company_id: 1, party_id: 1, percent: 100 }
+];
+
+var DEMO_VALUATIONS = [
+    { id: 1, company_id: 1, value: 2000000, as_of: "2026-11-01", note: "Founding valuation.", recorded_by: 1 },
+    { id: 2, company_id: 1, value: 3500000, as_of: "2026-12-10", note: "After the drive module CAD and the first pilot.", recorded_by: 1 }
+];
+
 var DEMO_REVENUES = [
     { id: 1, component_id: 7, amount: 12000, received_on: "2026-12-05", description: "Pilot site survey" }
 ];
@@ -137,7 +171,18 @@ function seedDemo() {
     saveLocal("parties", DEMO_PARTIES.map(function (p) {
         return { id: p.id, name: p.name, kind: p.kind, created_at: DEMO_AT };
     }));
-    saveLocal("components", demoRows("components", DEMO_COMPONENTS, { originator_id: null, created_at: DEMO_AT }));
+    saveLocal("companies", DEMO_COMPANIES.map(function (c) {
+        return { id: c.id, slug: c.slug, name: c.name, summary: c.summary, created_at: DEMO_AT };
+    }));
+    saveLocal("holdings", DEMO_HOLDINGS.map(function (h) {
+        return { id: h.id, company_id: h.company_id, party_id: h.party_id, percent: h.percent, created_at: DEMO_AT };
+    }));
+    saveLocal("valuations", DEMO_VALUATIONS.map(function (v) {
+        return { id: v.id, company_id: v.company_id, value: v.value, as_of: v.as_of, note: v.note,
+                 recorded_by: v.recorded_by, created_at: DEMO_AT };
+    }));
+    saveLocal("components", demoRows("components", DEMO_COMPONENTS, { company_id: null, created_at: DEMO_AT }));
+    saveLocal("originations", demoRows("originations", DEMO_ORIGINATIONS, { created_at: DEMO_AT }));
     saveLocal("positions", demoRows("positions", DEMO_POSITIONS, { created_at: DEMO_AT }));
     saveLocal("appointments", demoRows("appointments", DEMO_APPOINTMENTS, { created_at: DEMO_AT }));
     saveLocal("tasks", demoRows("tasks", DEMO_TASKS, { created_at: DEMO_AT }));

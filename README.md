@@ -1,10 +1,12 @@
 # leadportfolio
 
 **Lead Portfolio** — a project and product portfolio management platform.
-Work is planned as a breakdown (portfolio → projects/products → work items);
-people **invest time or money** in the pieces they believe in, or **work on**
-them, and are **remunerated** in different ways according to the terms set on
-the work.
+A company's owner allocates a **stake** (a percentage of the company) to a
+portfolio; its originator splits that stake over the portfolio's parts and
+their tasks, and hands parts to other originators. Completing a task earns
+its stake, and every stake is worth more as the company's value grows.
+People can also **invest** money, time or assets on agreed terms, or **work**
+in salaried positions.
 
 Built the **unframe** way (see `.claude/skills/unframe/SKILL.md`): plain
 HTML/CSS/JS, a small Proxy reactivity core, and an `awk`-based Makefile that
@@ -18,12 +20,20 @@ project site under the user site's custom domain).
 ## Status
 
 Offline build only. The relational models (see "Models") are seeded with
-one demo portfolio, and the screens cover the whole submission loop:
+one demo company and portfolio, and the screens cover ownership and the
+whole submission loop:
 
-- **Home** — the portfolios; start a new one (you become its originator).
-- **Portfolio → Structure** — the component tree, and for the selected
-  component its positions (apply), tasks (sub-tasks; take one you hold a
-  position for and move it on), investments and revenue. Anything not yet
+- **Home** — the companies; start one (you own all of it).
+- **Company** — its value (record a new valuation as an owner), who owns
+  what (direct, held as originator, earned) and what it is worth, and its
+  portfolios; an owner starts a portfolio by allocating part of their
+  holding to it, and becomes its originator.
+- **Portfolio → Structure** — the component tree with each part's stake,
+  and for the selected component its stake and worth, its originator
+  (apply to originate it), who owns its stake, positions (apply), tasks
+  (each with a stake: anyone takes an open one and moves it on; the
+  originator confirms it done, and its stake is earned), investments and
+  revenue. Anything not yet
   accepted is shown in place, tagged with its score; every row can be
   submitted to, and accepted rows take a "Suggest a change".
 - **Portfolio → Submissions** — everything not yet accepted, highest score
@@ -40,11 +50,11 @@ later, behind `//online` markers.
 
 Decision and scoring mechanisms are separate concerns, connected later.
 The domain calls only these two functions in `ui/layout.js`; replacing
-their bodies plugs a mechanism in (see `docs/adr/0001-…`):
+their bodies plugs a mechanism in (see `docs/adr/`):
 
 | Function | Now |
 |---|---|
-| `authorityOf(componentId)` → party id | the originator of the component's portfolio |
+| `authorityOf(componentId)` → party id | the originator holding the component: its own, else the nearest above |
 | `combineScores(scores)` → number \| null | the sum of the individual values |
 
 ## Build
@@ -71,7 +81,7 @@ allow all branches (by default only `main` may deploy).
 ```
 ui/
   layout.html  layout.css  layout.js  reactivity.js  demo.js
-  comps/   header  home  portfolio  queue  submit
+  comps/   header  home  company  portfolio  queue  submit
   img/     favicon.svg
 make/      tpl.mk (compose macro)  js.map  web.map
 docs/adr/  architecture decisions
@@ -82,7 +92,8 @@ GLOSSARY.md  the domain's terms
 
 | Path | View |
 |---|---|
-| `""` | Home: what the platform is for, and the portfolios (any unknown path falls back to it) |
+| `""` | Home: what the platform is for, and the companies (any unknown path falls back to it) |
+| `c/<companies.slug>` | A company: value, ownership, portfolios |
 | `p/<root.slug>` | A portfolio's structure, its root selected |
 | `p/<root.slug>/<component.slug>` | The structure with that component selected |
 | `p/<root.slug>/submissions` | The portfolio's submissions not yet accepted |
@@ -96,19 +107,44 @@ ids. Terms follow `GLOSSARY.md`. Money is in South African rand (ZAR); dates
 and timestamps are ISO 8601 text.
 
 ```
-parties ─┬─< components (originator_id: roots only) ─┬─< components (parent_id: the tree)
-         │                                            ├─< positions ──< appointments >── parties
-         │                                            ├─< tasks ──< tasks (parent_id: breakdown)
-         │                                            ├─< investments >── parties
-         │                                            └─< revenues
-         ├── submission fields on every submission (replaces_id: a change to an accepted row)
+companies ─┬─< holdings >── parties                (who owns the company directly)
+           ├─< valuations                          (what it is worth, over time)
+           └─< components (company_id: roots only) ─┬─< components (parent_id: the tree)
+                                                    ├─< originations >── parties
+                                                    ├─< positions ──< appointments >── parties
+                                                    ├─< tasks ──< tasks (parent_id: breakdown)
+                                                    ├─< investments >── parties
+                                                    └─< revenues
+parties ─┬── submission fields on every submission (replaces_id: a change to an accepted row)
          └─< scores >── any submission (submission_model, submission_id)
 ```
+
+### Ownership — stakes
+
+All ownership is a percentage of a **company**. Its owners hold it directly
+(`holdings`). An owner **allocates** part of their holding to a portfolio:
+the root component's `stake` is a percent of the company, carved out of the
+holding of whoever started it. Below the root every `stake` is a percent of
+its **parent's** stake — a component's of its parent component's, a task's
+of its component's — and the stakes given out under one component never add
+up to more than 100%.
+
+Who owns a stake, worked out on read (only accepted rows count):
+
+- a **completed** task's stake belongs to whoever did it (**earned**);
+- everything else under a component — open tasks' stakes and whatever is
+  not given out — belongs to the **originator holding** it: its own
+  originator if it has one, else the nearest originator above (**held**).
+
+So the portfolio's originator owns all of it at first; accepting someone
+else as originator of a part hands that part's stake over; completing tasks
+turns held stakes into earned ones. Percentages only move when work is
+done; their **worth** is the percentage × the company's latest valuation.
 
 ### Submission fields
 
 Every **submission** — `components` (except a portfolio's root),
-`positions`, `appointments`, `tasks` and `investments` — carries the same
+`originations`, `positions`, `appointments`, `tasks` and `investments` — carries the same
 fields. Anyone may submit. Submissions are never rejected: parties
 **score** them, and the scores help the authority (for now the
 **originator** of the root component) select the next best item to
@@ -122,7 +158,8 @@ An accepted row is never edited: a change is a new submission whose
 appointment's `position_id`, …) are not rewritten: they are followed through
 accepted replacements to the current version when read. The one exception
 to "never edited" is a task's working state — `assignee_id` and `progress`
-are set directly by the party doing the work.
+are set directly by the party doing the work, and `completed_at` by the
+originator holding it when they confirm it done.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -131,6 +168,49 @@ are set directly by the party doing the work.
 | `score` | number \| null | the combined score, derived from its `scores` rows by the scoring mechanism (a separate concern, connected later); null until scored. Higher is better |
 | `status` | text | `submitted` \| `accepted` \| `superseded` (investments and appointments add `withdrawn`; appointments add `ended`) |
 | `accepted_at` | text \| null | when the authority accepted it; null while `submitted` |
+
+### `companies`
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `slug` | text | unique; URL segment |
+| `name` | text | |
+| `summary` | text | |
+| `created_at` | text | |
+
+Starting a company gives its starter a 100% holding.
+
+### `holdings`
+
+Direct ownership of a company. Not submissions: recorded when a company
+starts (trading holdings is not modelled yet).
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `company_id` | integer | → `companies.id` |
+| `party_id` | integer | → `parties.id` |
+| `percent` | number | of the company; a company's holdings add up to 100 |
+| `created_at` | text | |
+
+A party's **direct** ownership is their holdings less the stakes of the
+portfolios they started (their allocations).
+
+### `valuations`
+
+What a company is worth, recorded by an owner (a party with a holding).
+The latest by `as_of` prices every stake.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `company_id` | integer | → `companies.id` |
+| `value` | number | rand |
+| `as_of` | text | date |
+| `note` | text | what changed |
+| `recorded_by` | integer | → `parties.id` |
+| `created_at` | text | |
 
 ### `parties`
 
@@ -145,8 +225,8 @@ Anyone who submits, invests or works.
 
 ### `components`
 
-The portfolio tree. A row with no parent is a **portfolio** (the root); its
-`originator_id` is the top authority over every component beneath it.
+The portfolio tree. A row with no parent is a **portfolio** (the root),
+belonging to a company.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -156,12 +236,30 @@ The portfolio tree. A row with no parent is a **portfolio** (the root); its
 | `slug` | text | URL segment; unique, except that a replacement keeps the slug of the row it replaces (the current accepted version is the one a slug resolves to) |
 | `name` | text | |
 | `summary` | text | |
-| `originator_id` | integer \| null | → `parties.id`; set on roots only, null below |
+| `company_id` | integer \| null | → `companies.id`; set on roots only, null below |
+| `stake` | number | percent: of the **company** on a root (allocated from its starter's holding), of the **parent's stake** below |
 | `position` | integer | order among siblings |
 | `created_at` | text | |
-| + submission fields | | roots are created `accepted` by their originator |
+| + submission fields | | roots are created `accepted`; `submitted_by` is the owner who allocated the stake |
 
-The originator of any component is found by walking `parent_id` to the root.
+### `originations`
+
+Who originates a component: holds its stake and accepts submissions in it.
+Anyone may apply by submitting one; the originator currently holding the
+component accepts. A portfolio's first origination (its starter) is created
+accepted with it.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `component_id` | integer | → `components.id` |
+| `party_id` | integer | → `parties.id`; usually `submitted_by` (self-application) |
+| `created_at` | text | |
+| + submission fields | | |
+
+A component's **own originator** is the party of its latest accepted
+origination (by `accepted_at`); without one, the nearest originator above
+**holds** it.
 
 ### `positions`
 
@@ -198,7 +296,8 @@ acceptance appoints them.
 ### `tasks`
 
 The work breakdown. A task belongs to a component and may be broken into
-sub-tasks. It carries no pay of its own: work is paid through positions.
+sub-tasks. Its stake is earned by whoever completes it — an investment of
+time open to anyone; salaried work is paid through positions instead.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -207,8 +306,10 @@ sub-tasks. It carries no pay of its own: work is paid through positions.
 | `parent_id` | integer \| null | → `tasks.id`; null for a top-level task |
 | `title` | text | |
 | `description` | text | |
-| `assignee_id` | integer \| null | → `parties.id`; should hold an accepted appointment on the component |
+| `assignee_id` | integer \| null | → `parties.id`; anyone may take an open task |
 | `progress` | text | `open` \| `in_progress` \| `done` (only meaningful once `status` is `accepted`) |
+| `stake` | number | percent of its component's stake (0 for none); its own, not its parent task's |
+| `completed_at` | text \| null | when the originator holding it confirmed it done; from then its stake is earned by `assignee_id` and the task is final |
 | `position` | integer | order among siblings |
 | `created_at` | text | |
 | + submission fields | | |
@@ -265,14 +366,21 @@ mechanism can recombine them later. Scores are anonymous to other parties:
   less the pay of its accepted, current appointments. Until pay settlement
   per period is modelled, the screens show its two sides: **money in** and
   **pay / month** (weekly pay × 52 / 12).
-- **Originator** of a component = the root's `originator_id`.
+- **Originator** of a component = its latest accepted origination's party,
+  else the nearest above.
+- **Ownership** of a company per party = direct + held + earned (see
+  "Ownership — stakes"), and its **worth** at the latest valuation.
 
 Not modelled yet, by decision: actual money transfers and payouts, pay
-settlement per period, how scores are produced, and the decision/pay
-mechanisms that will later replace the originator's authority.
+settlement per period, how money flows between the company and its
+portfolios, trading holdings, how an investment's `equity` return turns
+into a stake (it is terms only for now), how scores are produced, and the
+decision/pay mechanisms that will later replace the originator's authority.
 
 ### Seeding
 
-`ui/demo.js` writes every model from one example portfolio ("Medium duty
-robotics product range"), reseeding whenever `DEMO_VERSION` changes
+`ui/demo.js` writes every model from one example — Thandi owns Nkosi
+Robotics, allocates 10% to the "Medium duty robotics product range" and
+splits it; Pieter originates the prototype project and has earned one
+task's stake — reseeding whenever `DEMO_VERSION` changes
 (stored under `demo_version`).

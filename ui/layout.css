@@ -180,6 +180,10 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--amber); outline
     letter-spacing: 0.06em; color: var(--muted);
 }
 .tree__name { grid-column: 1; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.tree__stake {
+    grid-column: 2; grid-row: 1 / span 2; align-self: center; font-family: var(--mono); font-size: 11px; color: var(--muted);
+}
+.tree__node.is-on .tree__stake { color: var(--muted-2, #A3A3AD); }
 .tree__score {
     grid-column: 2; grid-row: 1 / span 2; align-self: center; font-family: var(--mono); font-size: 11px;
     padding: 2px 6px; border-radius: 4px; background: #FFF3D6; color: var(--amber-ink);
@@ -191,13 +195,20 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--amber); outline
 .detail__summary { margin: 6px 0 12px; color: var(--muted); }
 
 .facts {
-    margin: 0 0 32px; display: grid; grid-template-columns: repeat(4, 1fr);
-    border: 1px solid var(--rule); border-radius: 12px; background: #fff; overflow: hidden;
+    margin: 0 0 32px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px;
+    border: 1px solid var(--rule); border-radius: 12px; background: var(--rule); overflow: hidden;
 }
-.facts > div { padding: 14px 16px; border-right: 1px solid var(--rule); }
-.facts > div:last-child { border-right: 0; }
+.facts > div { padding: 14px 16px; background: #fff; }
+.facts--3 { grid-template-columns: repeat(3, 1fr); }
 .facts dt { font-family: var(--mono); font-size: 11px; color: var(--muted); }
-.facts dd { margin: 4px 0 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.facts dd { margin: 4px 0 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+
+.table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--rule); border-radius: 12px; background: #fff; overflow: hidden; font-size: 14px; }
+.table th { text-align: left; font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--muted); padding: 10px 14px; background: var(--wash); }
+.table td { padding: 10px 14px; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+.table td:not(:first-child), .table th:not(:first-child) { text-align: right; }
+.table tr.is-me td { background: #FFFCF3; }
+.block__note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 
 .block { margin-bottom: 32px; }
 .block__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
@@ -224,6 +235,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--amber); outline
 button.chip { cursor: pointer; outline: 1px solid var(--ink); }
 .chip--in_progress { background: #E3EEFF; color: #1D4E9E; }
 .chip--done { background: #DFF3E5; color: #1E6B3A; }
+.chip--earned { background: var(--ink); color: var(--amber); }
 
 /* ---- Submissions queue ---- */
 
@@ -241,6 +253,7 @@ button.chip { cursor: pointer; outline: 1px solid var(--ink); }
 .qitem__text { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
 .qitem__meta { margin: 8px 0 0; font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .qitem__act { display: grid; gap: 8px; justify-items: end; }
+.qitem__blocked { font-size: 12px; color: var(--amber-ink); max-width: 180px; text-align: right; }
 .qitem__own { font-family: var(--mono); font-size: 11px; color: var(--muted); padding: 6px 0; }
 
 .scorer { display: flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
@@ -299,9 +312,8 @@ textarea.field__input { resize: vertical; }
 @media (max-width: 860px) {
     .split { grid-template-columns: 1fr; }
     .tree { position: static; }
-    .facts { grid-template-columns: repeat(2, 1fr); }
-    .facts > div:nth-child(2) { border-right: 0; }
-    .facts > div:nth-child(-n+2) { border-bottom: 1px solid var(--rule); }
+    .table { display: block; overflow-x: auto; }
+    .facts--3 { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (max-width: 600px) {

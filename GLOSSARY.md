@@ -1,8 +1,39 @@
 # Lead Portfolio
 
 A platform for managing portfolios of projects, programs, products and services, where
-people invest resources in, or are employed to work on, any part of the portfolio.
+a company's ownership is shared out through the work: people earn stakes by completing
+it, invest resources in it, or are employed to work on it.
 "Lead" in the name means leadership into new frontiers, not a role.
+
+## Ownership
+
+**Company**:
+The organisation whose ownership is shared out. Portfolios belong to a company.
+_Avoid_: Business, organisation (a party may be an organisation)
+
+**Owner**:
+A party holding part of a company directly. Whoever starts a company owns all of it.
+_Avoid_: Founder, shareholder
+
+**Holding**:
+The percentage of a company a party owns directly.
+_Avoid_: Shares, equity
+
+**Stake**:
+A percentage of a company's ownership attached to a portfolio, a component or a task, expressed as a part of its parent's stake. Owned by whoever completed the task, otherwise by the originator holding it.
+_Avoid_: Share (that is a revenue share), allocation (the act, not the amount)
+
+**Allocation**:
+An owner setting aside part of their holding as a portfolio's stake.
+_Avoid_: Grant, transfer
+
+**Earned stake**:
+The stake of a completed task, owned by the party who completed it.
+_Avoid_: Vested, reward
+
+**Valuation**:
+What a company is worth on a date, recorded by an owner. It prices every holding and stake; the percentages themselves only move when work is done.
+_Avoid_: Price, market cap
 
 ## Portfolio structure
 
@@ -61,17 +92,25 @@ An ongoing paid role on a portfolio component, held by a party and settled each 
 _Avoid_: Job, post, seat
 
 **Task**:
-A discrete piece of the work breakdown on a portfolio component, carried out by a party holding a position.
+A discrete piece of the work breakdown on a portfolio component, with a stake. Anyone may take an open task; completing it earns its stake, which is an investment of time.
 _Avoid_: Job, ticket, work item
+
+**Completion**:
+The originator holding a task confirming it done, after which its stake is earned and the task is final.
+_Avoid_: Sign-off, approval
 
 ## Authority
 
 **Originator**:
-The party who starts a portfolio. For now the originator is the top authority over everything in it, until enough parties are involved for distributed consensus.
-_Avoid_: Founder, owner, lead, executive
+The party who leads a component and holds its stake: the owner who starts a portfolio, or anyone accepted to originate a part of it. A component without its own originator is held by the nearest one above. For now originators are the authority within what they hold, until enough parties are involved for distributed consensus.
+_Avoid_: Founder, owner (an owner holds the company), lead, executive
+
+**Origination**:
+A party becoming the originator of a component: submitted by the applicant, accepted by the originator currently holding it.
+_Avoid_: Delegation, handover
 
 **Submission**:
-Anything a party adds to a portfolio (a component, position, task, investment or appointment), including a change to something already accepted. Anyone may submit; a submission is never rejected, only scored and either accepted or left as it is.
+Anything a party adds to a portfolio (a component, origination, position, task, investment or appointment), including a change to something already accepted. Anyone may submit; a submission is never rejected, only scored and either accepted or left as it is.
 _Avoid_: Proposal, request, draft
 
 **Score**:

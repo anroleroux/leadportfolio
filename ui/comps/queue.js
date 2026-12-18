@@ -6,9 +6,9 @@
 
 /* The fields a replacement may change, per model, for the diff. */
 var CHANGEABLE = {
-    components: ["kind", "name", "summary"],
+    components: ["kind", "name", "summary", "stake"],
     positions: ["title", "description", "pay", "pay_period", "openings"],
-    tasks: ["title", "description"]
+    tasks: ["title", "description", "stake"]
 };
 
 function queueTemplate(state) {
@@ -39,7 +39,7 @@ function queueItem(item) {
                '</div>' +
                '<div class="qitem__main">' +
                    '<p class="qitem__kind">' + esc(row.replaces_id ? "Change to " + MODEL_LABELS[model].toLowerCase() : MODEL_LABELS[model]) +
-                       (where && model !== "components" ? ' · on ' + esc(where.name) : '') +
+                       (where && model !== "components" && model !== "originations" ? ' · on ' + esc(where.name) : '') +
                        (model === "components" && where && !row.replaces_id ? ' · under ' + esc(where.name) : '') + '</p>' +
                    '<p class="qitem__title">' + esc(submissionTitle(model, row)) + '</p>' +
                    (row.replaces_id ? changeList(model, row) : '<p class="qitem__text">' + esc(submissionDetail(model, row)) + '</p>') +
@@ -52,12 +52,15 @@ function queueItem(item) {
                                      'aria-pressed="' + (mine === v) + '" onclick="scoreSubmission(\'' + model + '\', ' + row.id + ', ' + v + ')">' + v + '</button>';
                           }).join("") + '</div>') +
                    (canAccept(model, row) ? '<button class="btn" type="button" onclick="acceptSubmission(\'' + model + '\', ' + row.id + ')">Accept</button>' : '') +
+                   (authorityOf(componentOfSubmission(model, row)) === me && acceptBlocker(model, row)
+                       ? '<span class="qitem__blocked">' + esc(acceptBlocker(model, row)) + '</span>' : '') +
                '</div>' +
            '</li>';
 }
 
 function submissionTitle(model, row) {
     if (model === "components") return row.name;
+    if (model === "originations") return partyName(row.party_id) + " to originate " + componentById(currentId("components", row.component_id)).name;
     if (model === "positions") return row.title;
     if (model === "tasks") return row.title;
     if (model === "appointments") {
@@ -68,10 +71,14 @@ function submissionTitle(model, row) {
 }
 
 function submissionDetail(model, row) {
-    if (model === "components") return KIND_LABELS[row.kind] + " — " + row.summary;
+    if (model === "components") return KIND_LABELS[row.kind] + " · stake " + pct(row.stake) + " — " + row.summary;
+    if (model === "originations") {
+        var c = currentId("components", row.component_id);
+        return "Would hold this part's stake (" + pct(companyStake(c)) + " of the company), now held by " + partyName(originatorOf(c)) + ".";
+    }
     if (model === "positions") return money(row.pay) + " per " + row.pay_period + " · " + row.openings + " opening" +
                                       (row.openings === 1 ? "" : "s") + (row.description ? " — " + row.description : "");
-    if (model === "tasks") return row.description || "";
+    if (model === "tasks") return "Stake " + pct(row.stake || 0) + (row.description ? " — " + row.description : "");
     if (model === "appointments") return "From " + row.starts_on;
     return row.kind + " — " + row.description + " · " + returnLine(row) + (row.return_terms ? " — " + row.return_terms : "");
 }
@@ -80,7 +87,7 @@ function submissionDetail(model, row) {
 function changeList(model, row) {
     var was = rowById(model, row.replaces_id) || {};
     var lines = (CHANGEABLE[model] || []).filter(function (k) { return was[k] !== row[k]; }).map(function (k) {
-        var show = function (v) { return k === "pay" ? money(v) : (k === "kind" ? KIND_LABELS[v] : v); };
+        var show = function (v) { return k === "pay" ? money(v) : k === "kind" ? KIND_LABELS[v] : k === "stake" ? pct(v) : v; };
         return '<li><span class="change__field">' + esc(k.replace("_", " ")) + '</span> ' +
                '<del>' + esc(show(was[k])) + '</del> → <ins>' + esc(show(row[k])) + '</ins></li>';
     });

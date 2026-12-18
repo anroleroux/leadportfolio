@@ -74,10 +74,7 @@ function componentDetail(state, c) {
     var positions = rowsOn("positions", c.id).filter(isShown);
     var tasks = rowsOn("tasks", c.id).filter(isShown);
     var investments = rowsOn("investments", c.id).filter(isShown);
-    var revenues = rowsOn("revenues", c.id);
-    var moneyIn = investments.filter(function (i) { return isAccepted(i) && i.kind === "money"; })
-        .reduce(function (sum, i) { return sum + i.value; }, 0) +
-        revenues.reduce(function (sum, r) { return sum + r.amount; }, 0);
+    var offerings = rowsOn("offerings", c.id).filter(isShown);
     var payroll = positions.filter(isAccepted).reduce(function (sum, p) {
         return sum + monthlyPay(p) * holdersOf(p).length;
     }, 0);
@@ -100,14 +97,15 @@ function componentDetail(state, c) {
                fact("Of the company", pct(abs)) +
                fact("Worth", value === null ? "—" : money(Math.round(value))) +
                fact("Not yet given out", pct(stakeLeft(c.id)) + " of it") +
-               fact("Money in", money(moneyIn)) +
+               fact("Budget", money(budgetOf(co, c.id))) +
                fact("Pay / month", money(payroll)) +
            '</dl>' +
            (isAccepted(c) ? ownershipBlock(c, co) : '') +
+           (isAccepted(c) ? offeringSection(c, offerings) : '') +
            detailSection("Positions", "position", c.id, positions.map(positionRow).join(""), "No positions yet.") +
            detailSection("Tasks", "task", c.id, taskTree(tasks, null, 0), "No tasks yet.") +
            detailSection("Investments", "investment", c.id, investments.map(investmentRow).join(""), "No investments yet.") +
-           revenueSection(c, revenues);
+           (isAccepted(c) ? budgetSection(c, co) : '');
 }
 
 /* Who originates this component — its own originator, or the one
@@ -133,23 +131,26 @@ function originatorLine(c, me) {
 function ownershipBlock(c, companyId) {
     var owned = ownershipWithin(c.id);
     var rows = Object.keys(owned).map(function (id) {
-        return { party: Number(id), held: owned[id].held, earned: owned[id].earned };
-    }).filter(function (r) { return r.held + r.earned > 0.00001; })
-      .sort(function (a, b) { return (b.held + b.earned) - (a.held + a.earned); });
+        return { party: Number(id), held: owned[id].held, earned: owned[id].earned, bought: owned[id].bought };
+    }).filter(function (r) { return r.held + r.earned + r.bought > 0.00001; })
+      .sort(function (a, b) { return (b.held + b.earned + b.bought) - (a.held + a.earned + a.bought); });
     if (!rows.length) return "";
     return '<section class="block">' +
                '<div class="block__head"><h3>Who owns this stake</h3></div>' +
                '<table class="table">' +
-                   '<thead><tr><th>Party</th><th>Held as originator</th><th>Earned</th><th>Of the company</th><th>Worth</th></tr></thead>' +
+                   '<thead><tr><th>Party</th><th>Held as originator</th><th>Earned</th><th>Bought</th><th>Of the company</th><th>Worth</th></tr></thead>' +
                    '<tbody>' + rows.map(function (r) {
-                       var total = r.held + r.earned, w = worth(companyId, total);
+                       var total = r.held + r.earned + r.bought, w = worth(companyId, total);
                        return '<tr' + (r.party === actingPartyId() ? ' class="is-me"' : '') + '><td>' + esc(partyName(r.party)) + '</td>' +
                               '<td>' + esc(r.held ? pct(r.held) : "—") + '</td>' +
                               '<td>' + esc(r.earned ? pct(r.earned) : "—") + '</td>' +
+                              '<td>' + esc(r.bought ? pct(r.bought) : "—") + '</td>' +
                               '<td><strong>' + esc(pct(total)) + '</strong></td>' +
                               '<td>' + (w === null ? "—" : esc(money(Math.round(w)))) + '</td></tr>';
                    }).join("") + '</tbody>' +
                '</table>' +
+               '<p class="block__note">' + esc(pct(ORIGINATOR_STAKE)) + ' of every part is its originator\'s, for expanding it. ' +
+                   'A task done in a paid position earns no stake: it stays with the originator.</p>' +
            '</section>';
 }
 
@@ -219,14 +220,18 @@ function taskRow(t, depth) {
     var mine = isAccepted(t) && t.assignee_id === me && !t.completed_at;
     var component = currentId("components", t.component_id);
     var canComplete = isAccepted(t) && t.progress === "done" && !t.completed_at && t.assignee_id &&
-                      authorityOf(component) === me;
+                      confirmerOf(t) === me;
+    var paid = t.completed_at && t.assignee_id && !earnerOf(t);
     return '<li class="row' + (isAccepted(t) ? '' : ' is-submitted') + '" style="padding-left:' + (16 + depth * 20) + 'px">' +
                '<div class="row__main">' +
                    '<p class="row__title">' + (depth ? '<span class="row__sub">↳</span> ' : '') + esc(t.title) + ' ' + statusTag(t) + '</p>' +
                    (t.description ? '<p class="row__text">' + esc(t.description) + '</p>' : '') +
                    '<p class="row__meta">' + (t.assignee_id ? esc(partyName(t.assignee_id)) : 'Unassigned') +
                        (t.stake ? ' · stake ' + esc(pct(t.stake)) + ' (' + esc(pct(companyStake(component) * t.stake / 100)) + ' of the company)' : '') +
-                       (t.completed_at ? ' · <strong>earned ' + esc(t.completed_at.slice(0, 10)) + '</strong>' : '') + '</p>' +
+                       (t.completed_at ? (paid ? ' · completed ' + esc(t.completed_at.slice(0, 10)) + ' in a paid position — no stake earned'
+                                               : ' · <strong>earned ' + esc(t.completed_at.slice(0, 10)) + '</strong>') : '') +
+                       (isAccepted(t) && t.progress === "done" && !t.completed_at && t.assignee_id
+                           ? ' · to be confirmed by ' + esc(partyName(confirmerOf(t))) : '') + '</p>' +
                '</div>' +
                '<div class="row__side">' +
                    (isAccepted(t)
@@ -256,20 +261,55 @@ function investmentRow(i) {
            '</li>';
 }
 
-/* Revenue is a record, not a submission: only the authority adds it. */
-function revenueSection(c, revenues) {
-    var isAuthority = authorityOf(c.id) === actingPartyId();
-    if (!revenues.length && !isAuthority) return "";
+/* Part of the stake up for investment, priced by its originator; an
+   accepted offering can be bought by anyone but the originator. */
+function offeringSection(c, offerings) {
+    var me = actingPartyId(), isHolder = originatorOf(c.id) === me;
+    if (!offerings.length && !isHolder) return "";
     return '<section class="block">' +
-               '<div class="block__head"><h3>Revenue</h3>' +
-                   (isAuthority ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'revenue\', componentId: ' +
-                       c.id + ' })">+ Record revenue</button>' : '') +
+               '<div class="block__head"><h3>Offered for investment</h3>' +
+                   (isHolder ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'offering\', componentId: ' +
+                       c.id + ' })">+ Offer part of the stake</button>' : '') +
                '</div>' +
-               (revenues.length ? '<ul class="rows">' + revenues.map(function (r) {
-                   return '<li class="row"><div class="row__main"><p class="row__title">' + esc(r.description) + '</p>' +
-                          '<p class="row__meta">' + esc(r.received_on) + '</p></div>' +
-                          '<div class="row__side"><span class="figure">' + esc(money(r.amount)) + '</span></div></li>';
-               }).join("") + '</ul>' : '<p class="block__empty">No revenue yet.</p>') +
+               (offerings.length ? '<ul class="rows">' + offerings.map(function (o) { return offeringRow(c, o, me); }).join("") + '</ul>'
+                                 : '<p class="block__empty">Nothing offered. As its originator you can offer part of this stake at a price.</p>') +
+           '</section>';
+}
+
+function offeringRow(c, o, me) {
+    var bought = purchaseOf(o.id), share = offeringCompanyPct(o), implied = impliedValue(o);
+    var canBuy = isAccepted(o) && !bought && o.submitted_by !== me;
+    return '<li class="row' + (isAccepted(o) ? '' : ' is-submitted') + '">' +
+               '<div class="row__main">' +
+                   '<p class="row__title">' + esc(pct(o.stake)) + ' of this stake <span class="row__sub">(' + esc(pct(share)) + ' of the company)</span> ' +
+                       statusTag(o) + (bought ? ' <span class="tag">Bought</span>' : '') + '</p>' +
+                   (o.terms ? '<p class="row__text">' + esc(o.terms) + '</p>' : '') +
+                   '<p class="row__meta">Offered by ' + esc(partyName(o.submitted_by)) +
+                       (implied ? ' · values the company at ' + esc(money(Math.round(implied))) : '') +
+                       (bought ? ' · bought by ' + esc(partyName(bought.party_id)) + ' on ' + esc(bought.created_at.slice(0, 10)) : '') + '</p>' +
+               '</div>' +
+               '<div class="row__side">' +
+                   '<span class="figure">' + esc(money(o.price)) + '</span>' +
+                   (canBuy ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'purchase\', offeringId: ' + o.id + ' })">Buy</button>' : '') +
+               '</div>' +
+           '</li>';
+}
+
+/* The component's budget: its lines in the company ledger. The
+   originator holding it records revenue and expenses and pays other
+   parts for services. */
+function budgetSection(c, companyId) {
+    var lines = budgetLines(companyId, c.id), isHolder = originatorOf(c.id) === actingPartyId();
+    return '<section class="block">' +
+               '<div class="block__head"><h3>Budget <span class="count">' + esc(money(budgetOf(companyId, c.id))) + '</span></h3>' +
+                   (isHolder ? '<div class="block__actions">' +
+                       '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'revenue\', componentId: ' + c.id + ' })">+ Revenue</button>' +
+                       '<button class="btn btn--ghost btn--small" type="button" onclick="openSubmit({ kind: \'expense\', componentId: ' + c.id + ' })">+ Expense</button>' +
+                       '<button class="btn btn--ghost btn--small" type="button" onclick="openSubmit({ kind: \'service\', componentId: ' + c.id + ' })">Pay for a service</button>' +
+                   '</div>' : '') +
+               '</div>' +
+               ledgerList(lines) +
+               '<p class="block__note">Revenue pays a ' + Math.round(levyRate(companyId) * 100) + '% levy to the company as it comes in.</p>' +
            '</section>';
 }
 

@@ -1,15 +1,19 @@
 /* ---- submit — the one form for every kind of submission ----
-   A dialog opened with openSubmit({ kind, componentId, parentId,
-   positionId, replacesId }). It renders once per opening and is read
-   with FormData on submit, so typing never triggers a re-render.
-   Five kinds are not submissions: a new company (its starter owns all
-   of it), a new portfolio (an owner allocates part of their holding;
-   accepted at once, its starter the originator), a new party, a
-   valuation (an owner records it) and revenue (a record the authority
-   keeps). */
+   A dialog opened with openSubmit({ kind, companyId, componentId,
+   parentId, positionId, offeringId, replacesId }). It renders once per
+   opening and is read with FormData on submit, so typing never
+   triggers a re-render.
+   Some kinds are not submissions but records, saved at once: a new
+   company (its starter owns all of it), a new portfolio (an owner
+   allocates part of their holding and becomes its originator), a new
+   party, a purchase (an investor buys an accepted offering), and the
+   ledger lines — revenue, expense, service (kept by the originator
+   holding the part) and grant (by an owner). */
 
 var SUBMIT_TITLES = {
-    company: "Start a company", valuation: "Record a valuation", origination: "Apply to originate",
+    company: "Start a company", origination: "Apply to originate", offering: "Offer part of the stake",
+    purchase: "Buy a stake", expense: "Record an expense", service: "Pay another part for a service",
+    grant: "Grant to a part",
     portfolio: "Start a portfolio", party: "New party", component: "Submit a component",
     position: "Submit a position", appointment: "Apply for a position", task: "Submit a task",
     investment: "Submit an investment", revenue: "Record revenue"
@@ -34,20 +38,37 @@ function submitTemplate(state) {
 }
 
 function submitModel(kind) {
-    return { company: "companies", valuation: "valuations", origination: "originations",
+    return { company: "companies", origination: "originations", offering: "offerings", purchase: "purchases",
              portfolio: "components", component: "components", position: "positions", appointment: "appointments",
-             task: "tasks", investment: "investments", revenue: "revenues", party: "parties" }[kind];
+             task: "tasks", investment: "investments", party: "parties",
+             revenue: "transfers", expense: "transfers", service: "transfers", grant: "transfers" }[kind];
 }
 
 function submitIsDirect(kind) {
-    return ["company", "valuation", "portfolio", "party", "revenue"].indexOf(kind) !== -1;
+    return ["company", "portfolio", "party", "purchase", "revenue", "expense", "service", "grant"].indexOf(kind) !== -1;
 }
 
 function submitContext(state, was) {
     var who = partyName(actingPartyId());
     if (state.kind === "party") return "Adds a party and switches to acting as them.";
     if (state.kind === "company") return who + " will own all of it.";
-    if (state.kind === "valuation") return "What " + companyById(state.companyId).name + " is worth now. Every stake is priced at the latest valuation.";
+    if (state.kind === "purchase") {
+        var o = rowById("offerings", state.offeringId), oc2 = componentById(currentId("components", o.component_id));
+        return "As " + who + ", buy " + pct(o.stake) + " of " + oc2.name + "'s stake — " + pct(offeringCompanyPct(o)) +
+               " of the company — for " + money(o.price) + ". The money goes to " + oc2.name + "'s budget, and this " +
+               "price becomes the company's value.";
+    }
+    if (state.kind === "offering") {
+        var fc = componentById(state.componentId);
+        return "As its originator, offer part of " + fc.name + "'s stake (" + pct(companyStake(fc.id)) + " of the company) " +
+               "at your price. " + partyName(approverOf(fc.id, actingPartyId())) + " accepts the offer; then any investor may buy it.";
+    }
+    if (state.kind === "revenue" || state.kind === "expense" || state.kind === "service") {
+        return "From " + componentById(state.componentId).name + "'s budget (" +
+               money(budgetOf(rootOf(state.componentId).company_id, state.componentId)) + "). Recorded at once." +
+               (state.kind === "revenue" ? " " + Math.round(levyRate(rootOf(state.componentId).company_id) * 100) + "% goes to the company as levy." : "");
+    }
+    if (state.kind === "grant") return "From the company's budget (" + money(budgetOf(state.companyId, null)) + "). Recorded at once.";
     if (state.kind === "portfolio") return who + " allocates part of their holding in " + companyById(state.companyId).name +
         " (" + pct(availableHolding(state.companyId, actingPartyId())) + " free) and becomes its originator.";
     if (state.kind === "origination") {
@@ -55,13 +76,14 @@ function submitContext(state, was) {
         return "As " + who + ", to originate " + oc.name + " — hold its stake (" + pct(companyStake(oc.id)) + " of the company) " +
                "and accept submissions in it. Now held by " + partyName(originatorOf(oc.id)) + ", who decides.";
     }
-    if (state.kind === "revenue") return "On " + componentById(state.componentId).name + ". Recorded at once.";
     if (was) return "As " + who + ". The accepted version stays until this change is scored and accepted.";
     var where = state.positionId ? rowById("positions", state.positionId).title
               : state.kind === "component" ? "under " + componentById(state.parentId).name
               : "on " + componentById(state.componentId).name;
     var parentTask = state.kind === "task" && state.parentId ? " · sub-task of " + rowById("tasks", state.parentId).title : "";
-    return "As " + who + ", " + where + parentTask + ". It is scored by others and accepted by the authority.";
+    var decider = partyName(approverOf(state.positionId ? currentId("components", rowById("positions", state.positionId).component_id)
+                                     : state.kind === "component" ? state.parentId : state.componentId, actingPartyId()));
+    return "As " + who + ", " + where + parentTask + ". It is scored by others and accepted by " + decider + ".";
 }
 
 function field(label, control, hint) {
@@ -98,15 +120,31 @@ function submitFields(kind, was, state) {
         return field("Name", input("name", "", "required maxlength=\"120\" autofocus")) +
                field("Summary", textarea("summary", ""));
     }
-    if (kind === "valuation") {
+    if (kind === "origination" || kind === "purchase") return "";
+    if (kind === "offering") {
         return '<div class="field-row">' +
-                   field("Value (R)", input("value", "", "required type=\"number\" min=\"0\" step=\"any\" autofocus")) +
-                   field("As of", input("as_of", today, "required type=\"date\"")) +
+                   stakeField(state.componentId, "offerings", {}) +
+                   field("Price (R)", input("price", "", "required type=\"number\" min=\"1\" step=\"any\""), "What the stake costs; this sets the value.") +
                '</div>' +
-               field("Note", input("note", "", "maxlength=\"160\""), "What changed — e.g. tasks completed, revenue, a raise.");
+               field("Terms", textarea("terms", ""));
     }
-    if (kind === "origination") {
-        return '<p class="dialog__context">Submit to apply. It is scored by others and accepted by the current originator.</p>';
+    if (kind === "revenue" || kind === "expense" || kind === "service" || kind === "grant") {
+        var companyId = state.companyId || rootOf(state.componentId).company_id;
+        var to = "";
+        if (kind === "service" || kind === "grant") {
+            var parts = {};
+            portfolios(companyId).filter(isAccepted).forEach(function (r) {
+                [r].concat(descendantsOf(r.id).filter(isAccepted)).forEach(function (c) {
+                    if (c.id !== state.componentId) parts[c.id] = c.name;
+                });
+            });
+            to = field(kind === "grant" ? "To" : "Paid to", select("to", parts, ""));
+        }
+        return to + field("Description", input("description", "", "required maxlength=\"160\" autofocus")) +
+               '<div class="field-row">' +
+                   field("Amount (R)", input("amount", "", "required type=\"number\" min=\"0.01\" step=\"any\"")) +
+                   field("On", input("on", today, "required type=\"date\"")) +
+               '</div>';
     }
     if (kind === "party") {
         return field("Name", input("name", "", "required maxlength=\"80\" autofocus")) +
@@ -154,23 +192,16 @@ function submitFields(kind, was, state) {
                field("What is put in", input("description", "", "required maxlength=\"160\"")) +
                '<div class="field-row">' +
                    field("Return", select("return_kind", RETURN_LABELS, "none")) +
-                   field("Rate (%)", input("return_rate", "", "type=\"number\" min=\"0\" step=\"any\""), "Interest, share or equity.") +
+                   field("Rate (%)", input("return_rate", "", "type=\"number\" min=\"0\" step=\"any\""), "Interest or revenue share. For ownership, buy an offered stake.") +
                '</div>' +
                field("Terms", textarea("return_terms", ""));
-    }
-    if (kind === "revenue") {
-        return field("Description", input("description", "", "required maxlength=\"160\" autofocus")) +
-               '<div class="field-row">' +
-                   field("Amount (R)", input("amount", "", "required type=\"number\" min=\"0\" step=\"any\"")) +
-                   field("Received", input("received_on", today, "required type=\"date\"")) +
-               '</div>';
     }
     return "";
 }
 
 var submit = mount(
     document.getElementById("submit"),
-    { kind: null, companyId: null, componentId: null, parentId: null, positionId: null, replacesId: null },
+    { kind: null, companyId: null, componentId: null, parentId: null, positionId: null, offeringId: null, replacesId: null },
     submitTemplate
 );
 
@@ -179,6 +210,7 @@ function openSubmit(opts) {
     submit.componentId = opts.componentId || null;
     submit.parentId = opts.parentId || null;
     submit.positionId = opts.positionId || null;
+    submit.offeringId = opts.offeringId || null;
     submit.replacesId = opts.replacesId || null;
     submit.kind = opts.kind;
     Promise.resolve().then(function () {           // after the render
@@ -225,18 +257,9 @@ function sendSubmit(event) {
         openCompany(co.id);
         return false;
     }
-    if (kind === "valuation") {
-        var vals = loadLocal("valuations");
-        vals.push({ id: nextLocalId("valuations"), company_id: submit.companyId, value: Number(get("value")),
-                    as_of: get("as_of"), note: get("note"), recorded_by: me, created_at: at });
-        saveLocal("valuations", vals);
-        closeSubmit();
-        refresh();
-        return false;
-    }
     if (kind === "portfolio") {
         var comps = loadLocal("components"), origs = loadLocal("originations");
-        var accepted = { submitted_by: me, replaces_id: null, score: null, status: "accepted", accepted_at: at };
+        var accepted = { submitted_by: me, replaces_id: null, score: null, status: "accepted", accepted_at: at, accepted_by: me };
         var root = { id: nextLocalId("components"), parent_id: null, kind: "portfolio", slug: uniqueSlug(get("name")),
                      name: get("name"), summary: get("summary"), company_id: submit.companyId,
                      stake: Math.min(Number(get("stake")), availableHolding(submit.companyId, me)),
@@ -252,11 +275,17 @@ function sendSubmit(event) {
         openPortfolio(root.id, root.id, "structure");
         return false;
     }
-    if (kind === "revenue") {
-        var revs = loadLocal("revenues");
-        revs.push({ id: nextLocalId("revenues"), component_id: submit.componentId, amount: Number(get("amount")),
-                    received_on: get("received_on"), description: get("description") });
-        saveLocal("revenues", revs);
+    if (kind === "purchase") {
+        closeSubmit();
+        buyOffering(submit.offeringId);
+        return false;
+    }
+    if (kind === "revenue" || kind === "expense" || kind === "service" || kind === "grant") {
+        var co = submit.companyId || rootOf(submit.componentId).company_id, amount = Number(get("amount"));
+        if (kind === "revenue") recordRevenue(co, submit.componentId, amount, get("on"), get("description"));
+        else recordTransfer({ company_id: co, kind: kind, amount: amount, on: get("on"), description: get("description"),
+                              from_component_id: kind === "grant" ? null : submit.componentId,
+                              to_component_id: kind === "expense" ? null : Number(get("to")) });
         closeSubmit();
         refresh();
         return false;
@@ -276,6 +305,8 @@ function sendSubmit(event) {
                    pay: Number(get("pay")), pay_period: get("pay_period"), openings: Number(get("openings")) };
     } else if (kind === "origination") {
         fields = { component_id: submit.componentId, party_id: me };
+    } else if (kind === "offering") {
+        fields = { component_id: submit.componentId, stake: Number(get("stake")), price: Number(get("price")), terms: get("terms") };
     } else if (kind === "appointment") {
         fields = { position_id: submit.positionId, party_id: me, starts_on: get("starts_on"), ends_on: null };
     } else if (kind === "task") {
@@ -290,7 +321,7 @@ function sendSubmit(event) {
         fields = { component_id: submit.componentId, party_id: me, kind: get("kind"), description: get("description"),
                    value: Number(get("value")), hours: get("kind") === "time" ? numberOrNull(get("hours")) : null,
                    return_kind: get("return_kind"),
-                   return_rate: get("return_kind") === "none" || get("return_kind") === "in_kind" ? null : numberOrNull(get("return_rate")),
+                   return_rate: get("return_kind") === "repayment" || get("return_kind") === "revenue_share" ? numberOrNull(get("return_rate")) : null,
                    return_terms: get("return_terms") };
     }
     if (was) fields.replaces_id = was.id;

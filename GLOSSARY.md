@@ -20,7 +20,7 @@ The percentage of a company a party owns directly.
 _Avoid_: Shares, equity
 
 **Stake**:
-A percentage of a company's ownership attached to a portfolio, a component or a task, expressed as a part of its parent's stake. Owned by whoever completed the task, otherwise by the originator holding it.
+A percentage of a company's ownership attached to a portfolio, a component, a task or an offering, expressed as a part of its parent's stake. Owned by whoever completed the task (unless they did it in a paid position) or bought the offering, otherwise by the originator holding it.
 _Avoid_: Share (that is a revenue share), allocation (the act, not the amount)
 
 **Allocation**:
@@ -31,9 +31,24 @@ _Avoid_: Grant, transfer
 The stake of a completed task, owned by the party who completed it.
 _Avoid_: Vested, reward
 
-**Valuation**:
-What a company is worth on a date, recorded by an owner. It prices every holding and stake; the percentages themselves only move when work is done.
-_Avoid_: Price, market cap
+**Originator stake**:
+The 2% of every component's stake kept by the originator holding it, for the effort of breaking it down. It can't be given to a part, a task or an offering.
+_Avoid_: Fee, commission
+
+**Bought stake**:
+The stake of an offering, owned by the party who bought it.
+
+**Offering**:
+Part of a component's stake put up for sale by the originator holding it, at a price they set. Accepted by the authority above them; investors choose whether to buy.
+_Avoid_: Listing, share issue, round
+
+**Purchase**:
+An investor buying an offering whole. The price goes into the component's budget, and the purchase sets the company's value.
+_Avoid_: Trade, subscription
+
+**Value**:
+What a company is worth, implied by its latest purchase: the price ÷ the offering's share of the company. It prices every holding and stake; none until the first sale.
+_Avoid_: Valuation (no one records it), price, market cap
 
 ## Portfolio structure
 
@@ -77,11 +92,37 @@ _Avoid_: Funding, backing
 What is put in: money, unpaid time, or an asset (equipment, IP, premises, materials).
 
 **Return**:
-What an investment gives back, fixed by its terms when it is made: nothing (a donation), repayment (with or without interest), revenue share, equity, or benefit in kind.
+What an investment gives back, fixed by its terms when it is made: nothing (a donation), repayment (with or without interest), revenue share, or benefit in kind. Ownership is not a return: it is bought through an offering.
 _Avoid_: Payout, dividend (one form of return, not the concept)
 
 **Budget**:
-The money held by a portfolio component: increased by money investments and revenue, drawn on to pay work.
+The money a portfolio component holds, or the company itself holds: the balance of its transfers in the ledger.
+
+**Ledger**:
+Every transfer of money within a company, one ledger for all its budgets. Recorded, never edited.
+_Avoid_: Accounts, books
+
+**Transfer**:
+One line of the ledger: money into a budget (investment, purchase, revenue), out of it (expense), or between budgets (levy, grant, service).
+_Avoid_: Payment (a service is one kind), transaction
+
+**Revenue**:
+Money a component earns from outside, into its budget.
+
+**Levy**:
+The part of every revenue a component pays the company's budget, at the levy rate.
+_Avoid_: Tax, dividend
+
+**Grant**:
+Money an owner moves from the company's budget to a component's.
+_Avoid_: Allocation (that is a stake)
+
+**Service payment**:
+A component paying another for work done for it.
+_Avoid_: Transfer pricing, invoice
+
+**Expense**:
+Money a component spends outside the company.
 
 **Work**:
 Paid effort on a part of the portfolio, remunerated in the short term (e.g. weekly or monthly) like a salary. Work exists at every level, including establishing and breaking down the portfolio itself.
@@ -92,11 +133,11 @@ An ongoing paid role on a portfolio component, held by a party and settled each 
 _Avoid_: Job, post, seat
 
 **Task**:
-A discrete piece of the work breakdown on a portfolio component, with a stake. Anyone may take an open task; completing it earns its stake, which is an investment of time.
+A discrete piece of the work breakdown on a portfolio component, with a stake. Anyone may take an open task; completing it earns its stake, which is an investment of time — unless the party then holds a paid position on that component: paid work earns no stake.
 _Avoid_: Job, ticket, work item
 
 **Completion**:
-The originator holding a task confirming it done, after which its stake is earned and the task is final.
+The authority above whoever did a task confirming it done, after which its stake is earned and the task is final.
 _Avoid_: Sign-off, approval
 
 ## Authority
@@ -106,11 +147,11 @@ The party who leads a component and holds its stake: the owner who starts a port
 _Avoid_: Founder, owner (an owner holds the company), lead, executive
 
 **Origination**:
-A party becoming the originator of a component: submitted by the applicant, accepted by the originator currently holding it.
+A party becoming the originator of a component: submitted by the applicant, accepted by the authority above them.
 _Avoid_: Delegation, handover
 
 **Submission**:
-Anything a party adds to a portfolio (a component, origination, position, task, investment or appointment), including a change to something already accepted. Anyone may submit; a submission is never rejected, only scored and either accepted or left as it is.
+Anything a party adds to a portfolio (a component, origination, offering, position, task, investment or appointment), including a change to something already accepted. Anyone may submit; a submission is never rejected, only scored and either accepted or left as it is.
 _Avoid_: Proposal, request, draft
 
 **Score**:
@@ -118,8 +159,12 @@ A party's measure of a submission's merit. Every score is kept; how they are com
 _Avoid_: Rating, votes
 
 **Acceptance**:
-The authority selecting the next best submission, helped by its scores, to become part of the portfolio. Submissions don't necessarily compete.
+The approver selecting the next best submission, helped by its scores, to become part of the portfolio. Submissions don't necessarily compete.
 _Avoid_: Approval, rejection
+
+**Approver**:
+Whoever may accept a submission: always an authority above the submitter — the component's own originator, else the next originator up, else the company's owners. Never the submitter, except a sole owner at the very top.
+_Avoid_: Reviewer, manager
 
 **Superseded**:
 An accepted item replaced by the acceptance of a later submission that changes it.

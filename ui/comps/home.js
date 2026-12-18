@@ -15,7 +15,7 @@ function homeStepTemplate(step, i) {
 }
 
 function companyCardTemplate(co) {
-    var v = latestValuation(co.id);
+    var v = companyValue(co.id);
     var roots = portfolios(co.id).filter(isAccepted);
     var owners = Object.keys(ownershipOf(co.id)).length;
     return '<a class="card" ' + linkAttrs("c/" + co.slug, "openCompany(" + co.id + ")") + '>' +
@@ -23,7 +23,7 @@ function companyCardTemplate(co) {
                '<h3 class="card__title">' + esc(co.name) + '</h3>' +
                '<p class="card__text">' + esc(co.summary) + '</p>' +
                '<dl class="card__facts">' +
-                   '<div><dt>Value</dt><dd>' + (v ? esc(money(v.value)) : "—") + '</dd></div>' +
+                   '<div><dt>Value</dt><dd>' + (v === null ? "—" : esc(money(Math.round(v)))) + '</dd></div>' +
                    '<div><dt>Portfolios</dt><dd>' + roots.length + '</dd></div>' +
                    '<div><dt>Owners</dt><dd>' + owners + '</dd></div>' +
                '</dl>' +

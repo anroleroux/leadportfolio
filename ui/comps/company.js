@@ -1,21 +1,24 @@
-/* ---- company — its value, who owns it and its portfolios ----
+/* ---- company — its value, who owns it, its own budget and its
+   portfolios ----
    Ownership is worked out from the holdings and the stake tree (see
-   ownershipOf): direct holding, stakes held as originator, and stakes
-   earned by completing tasks — all in percent of the company, priced
-   at the latest valuation. */
+   ownershipOf): direct holding, stakes held as originator, earned by
+   completing tasks and bought from offerings — all in percent of the
+   company. The value is the one the latest purchase implies. */
 
 function companyTemplate(state) {
     if (!state.id) return "";
     var co = companyById(state.id), me = actingPartyId();
-    var v = latestValuation(co.id);
+    var sale = latestSale(co.id);
     var owned = ownershipOf(co.id);
     var rows = Object.keys(owned).map(function (id) {
         var o = owned[id];
-        return { party: Number(id), direct: o.direct, held: o.held, earned: o.earned, total: o.direct + o.held + o.earned };
+        return { party: Number(id), direct: o.direct, held: o.held, earned: o.earned, bought: o.bought,
+                 total: o.direct + o.held + o.earned + o.bought };
     }).filter(function (r) { return r.total > 0.00001; }).sort(function (a, b) { return b.total - a.total; });
     var isOwner = directHolding(co.id, me) > 0;
     var roots = portfolios(co.id);
     var free = availableHolding(co.id, me);
+    var cell = function (v) { return '<td>' + esc(v ? pct(v) : "—") + '</td>'; };
 
     return '<nav class="crumbs"><a ' + linkAttrs("", "openHome()") + '>Companies</a> / ' + esc(co.name) + '</nav>' +
            '<header class="phead">' +
@@ -24,29 +27,41 @@ function companyTemplate(state) {
                '<p class="phead__summary">' + esc(co.summary) + '</p>' +
            '</header>' +
            '<dl class="facts">' +
-               '<div><dt>Value</dt><dd>' + (v ? esc(money(v.value)) : "—") + '</dd></div>' +
-               '<div><dt>Valued on</dt><dd>' + (v ? esc(v.as_of) : "—") + '</dd></div>' +
+               '<div><dt>Value</dt><dd>' + (sale ? esc(money(Math.round(sale.value))) : "—") + '</dd></div>' +
+               '<div><dt>Company budget</dt><dd>' + esc(money(budgetOf(co.id, null))) + '</dd></div>' +
                '<div><dt>In portfolios</dt><dd>' + esc(pct(roots.filter(isAccepted).reduce(function (s, r) { return s + r.stake; }, 0))) + '</dd></div>' +
                '<div><dt>Owners</dt><dd>' + rows.length + '</dd></div>' +
            '</dl>' +
+           '<p class="block__note block__note--lead">' + (sale
+               ? 'Valued by the latest sale: on ' + esc(sale.purchase.created_at.slice(0, 10)) + ' ' + esc(partyName(sale.purchase.party_id)) +
+                 ' bought ' + esc(pct(offeringCompanyPct(sale.offering))) + ' of the company (' + esc(pct(sale.offering.stake)) + ' of ' +
+                 esc(componentById(currentId("components", sale.offering.component_id)).name) + ') for ' + esc(money(sale.offering.price)) + '.'
+               : 'Not valued yet: the company has a value once an investor buys a stake an originator offered.') + '</p>' +
 
            '<section class="block">' +
-               '<div class="block__head"><h3>Ownership</h3>' +
-                   (isOwner ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'valuation\', companyId: ' + co.id + ' })">+ Record valuation</button>' : '') +
-               '</div>' +
+               '<div class="block__head"><h3>Ownership</h3></div>' +
                '<table class="table">' +
-                   '<thead><tr><th>Party</th><th>Direct</th><th>Held as originator</th><th>Earned</th><th>Total</th><th>Worth</th></tr></thead>' +
+                   '<thead><tr><th>Party</th><th>Direct</th><th>Held as originator</th><th>Earned</th><th>Bought</th><th>Total</th><th>Worth</th></tr></thead>' +
                    '<tbody>' + rows.map(function (r) {
+                       var w = worth(co.id, r.total);
                        return '<tr' + (r.party === me ? ' class="is-me"' : '') + '><td>' + esc(partyName(r.party)) + '</td>' +
-                              '<td>' + esc(r.direct ? pct(r.direct) : "—") + '</td>' +
-                              '<td>' + esc(r.held ? pct(r.held) : "—") + '</td>' +
-                              '<td>' + esc(r.earned ? pct(r.earned) : "—") + '</td>' +
+                              cell(r.direct) + cell(r.held) + cell(r.earned) + cell(r.bought) +
                               '<td><strong>' + esc(pct(r.total)) + '</strong></td>' +
-                              '<td>' + (v ? esc(money(Math.round(worth(co.id, r.total)))) : "—") + '</td></tr>';
+                              '<td>' + (w === null ? "—" : esc(money(Math.round(w)))) + '</td></tr>';
                    }).join("") + '</tbody>' +
                '</table>' +
-               '<p class="block__note">Held stakes become earned as tasks are completed. ' +
-                   'The percentages only move when work is done; their worth moves with the company\'s value.</p>' +
+               '<p class="block__note">Held stakes become earned as tasks are completed, or bought as offerings sell. ' +
+                   'The percentages only move when work is done or stakes are bought; their worth moves with each sale.</p>' +
+           '</section>' +
+
+           '<section class="block">' +
+               '<div class="block__head"><h3>Company budget <span class="count">' + esc(money(budgetOf(co.id, null))) + '</span></h3>' +
+                   (isOwner ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'grant\', companyId: ' + co.id + ' })">' +
+                       'Grant to a part</button>' : '') +
+               '</div>' +
+               ledgerList(budgetLines(co.id, null)) +
+               '<p class="block__note">Every part\'s revenue pays a ' + Math.round(levyRate(co.id) * 100) + '% levy here; owners grant from it to ' +
+                   'parts that are not earning yet.</p>' +
            '</section>' +
 
            '<div class="section-head">' +
@@ -66,6 +81,7 @@ function portfolioCardTemplate(root) {
     var tasks = rowsInPortfolio("tasks", root.id).filter(isAccepted);
     var done = tasks.filter(function (t) { return t.completed_at; }).length;
     var value = worth(root.company_id, root.stake);
+    var budget = [root].concat(parts).reduce(function (sum, c) { return sum + budgetOf(root.company_id, c.id); }, 0);
     return '<a class="card" ' + linkAttrs("p/" + root.slug, "openPortfolio(" + root.id + ", " + root.id + ", 'structure')") + '>' +
                '<p class="card__kind">Portfolio · ' + esc(pct(root.stake)) + ' of the company</p>' +
                '<h3 class="card__title">' + esc(root.name) + '</h3>' +
@@ -73,6 +89,7 @@ function portfolioCardTemplate(root) {
                '<dl class="card__facts">' +
                    '<div><dt>Originator</dt><dd>' + esc(partyName(originatorOf(root.id))) + '</dd></div>' +
                    '<div><dt>Stake worth</dt><dd>' + (value === null ? "—" : esc(money(Math.round(value)))) + '</dd></div>' +
+                   '<div><dt>Budgets</dt><dd>' + esc(money(budget)) + '</dd></div>' +
                    '<div><dt>Components</dt><dd>' + parts.length + '</dd></div>' +
                    '<div><dt>Tasks completed</dt><dd>' + done + ' / ' + tasks.length + '</dd></div>' +
                    '<div><dt>Not yet accepted</dt><dd>' + pendingIn(root.id) + '</dd></div>' +

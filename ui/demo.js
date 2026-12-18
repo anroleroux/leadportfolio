@@ -6,7 +6,8 @@
    the "Medium duty robotics product range" portfolio as its
    originator, and splits that stake over its parts. Pieter has become
    originator of the prototype project and Lerato is applying for the
-   arm. So a visitor lands on a
+   arm. Karoo bought part of the MD‑1's stake, which values the
+   company; money moves through one ledger. So a visitor lands on a
    populated app. All models are rewritten whenever DEMO_VERSION
    changes, so an edit here reaches browsers that already hold an
    older copy. Keep the rows in step with the README's Models section.
@@ -15,7 +16,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 6;
+var DEMO_VERSION = 7;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -42,7 +43,7 @@ function demoCombinedScore(model, id) {
 function demoRows(model, rows, extra) {
     return rows.map(function (r) {
         var row = {};
-        Object.keys(r).forEach(function (k) { if (k !== "sub") row[k] = r[k]; });
+        Object.keys(r).forEach(function (k) { if (k !== "sub" && k !== "by") row[k] = r[k]; });
         Object.keys(extra || {}).forEach(function (k) { if (!(k in row)) row[k] = extra[k]; });
         var status = r.sub[1] || "accepted";
         row.submitted_by = r.sub[0];
@@ -50,6 +51,7 @@ function demoRows(model, rows, extra) {
         row.score = demoCombinedScore(model, r.id);
         row.status = status;
         row.accepted_at = status === "submitted" ? null : "2026-11-03T10:00:00Z";
+        row.accepted_by = status === "submitted" ? null : (r.by || 1);
         return row;
     });
 }
@@ -115,9 +117,10 @@ var DEMO_TASKS = [
     { id: 1, component_id: 1, parent_id: null, title: "Break the range down into products and projects",
       assignee_id: 1, progress: "done", stake: 0, completed_at: "2026-11-04T08:00:00Z", sub: [1] },
     { id: 2, component_id: 5, parent_id: null, title: "Drive module", assignee_id: 2, progress: "in_progress", stake: 10, sub: [2] },
-    { id: 3, component_id: 5, parent_id: 2, title: "Drive module CAD", assignee_id: 2, progress: "done", stake: 8,
+    { id: 3, component_id: 5, parent_id: 2, title: "Drive module CAD", assignee_id: 2, progress: "done", stake: 8,        // Pieter, in his paid position: no stake
       completed_at: "2026-12-01T15:00:00Z", sub: [2] },
-    { id: 4, component_id: 5, parent_id: 2, title: "Gearbox selection", assignee_id: 2, progress: "open", stake: 4, sub: [2] },
+    { id: 4, component_id: 5, parent_id: 2, title: "Gearbox selection", assignee_id: 4, progress: "done", stake: 4,
+      completed_at: "2026-12-12T09:00:00Z", sub: [2] },        // Sipho, unpaid: earns its stake
     { id: 5, component_id: 5, parent_id: null, title: "Motor controller firmware", assignee_id: 3, progress: "done", stake: 12, sub: [3] },
     { id: 6, component_id: 5, parent_id: null, title: "Chassis frame", assignee_id: null, progress: "open", stake: 10, sub: [4, "submitted"] },
     { id: 8, component_id: 5, parent_id: null, title: "Chassis frame from aluminium extrusion",
@@ -156,13 +159,32 @@ var DEMO_HOLDINGS = [
     { id: 1, company_id: 1, party_id: 1, percent: 100 }
 ];
 
-var DEMO_VALUATIONS = [
-    { id: 1, company_id: 1, value: 2000000, as_of: "2026-11-01", note: "Founding valuation.", recorded_by: 1 },
-    { id: 2, company_id: 1, value: 3500000, as_of: "2026-12-10", note: "After the drive module CAD and the first pilot.", recorded_by: 1 }
+/* Only originators price stakes, by offering part of one. Karoo
+   bought 20% of the MD‑1's stake (0.6% of the company) for R21,000 —
+   which values the company at R3.5m. The arm's offering is still open. */
+var DEMO_OFFERINGS = [
+    { id: 1, component_id: 2, stake: 20, price: 21000, terms: "Ownership only; no say in the product.", sub: [1], by: 1 },
+    { id: 2, component_id: 3, stake: 10, price: 10000, terms: "Ownership only.", sub: [1], by: 1 },
+    { id: 3, component_id: 5, stake: 15, price: 9000, terms: "For tooling.", sub: [2, "submitted"] }
 ];
 
-var DEMO_REVENUES = [
-    { id: 1, component_id: 7, amount: 12000, received_on: "2026-12-05", description: "Pilot site survey" }
+var DEMO_PURCHASES = [
+    { id: 1, offering_id: 1, party_id: 5, created_at: "2026-12-10T12:00:00Z" }
+];
+
+/* The ledger: [kind, amount, from component, to component (null = the
+   company's own budget), party, on, description, source]. */
+var DEMO_TRANSFERS = [
+    ["investment", 150000, null, 1, 1, "2026-11-03", "Seed capital", ["investments", 1]],
+    ["investment", 250000, null, 2, 5, "2026-11-03", "Prototype funding", ["investments", 2]],
+    ["investment", 60000, null, 2, 2, "2026-11-03", "Bridging loan", ["investments", 5]],
+    ["investment", 2000, null, 7, 3, "2026-11-03", "Community contribution", ["investments", 6]],
+    ["grant", 1500, null, 4, null, "2026-12-06", "Launch program start-up", null],
+    ["service", 20000, 2, 5, null, "2026-11-20", "Prototype build, first batch", null],
+    ["expense", 8500, 5, null, null, "2026-11-25", "Motors and drivers", null],
+    ["revenue", 12000, null, 7, null, "2026-12-05", "Pilot site survey", null],
+    ["levy", 1800, 7, null, null, "2026-12-05", "15% of Pilot site survey", ["transfers", 8]],
+    ["purchase", 21000, null, 2, 5, "2026-12-10", "20% of MD‑1 Mobile Base", ["purchases", 1]]
 ];
 
 function seedDemo() {
@@ -177,17 +199,19 @@ function seedDemo() {
     saveLocal("holdings", DEMO_HOLDINGS.map(function (h) {
         return { id: h.id, company_id: h.company_id, party_id: h.party_id, percent: h.percent, created_at: DEMO_AT };
     }));
-    saveLocal("valuations", DEMO_VALUATIONS.map(function (v) {
-        return { id: v.id, company_id: v.company_id, value: v.value, as_of: v.as_of, note: v.note,
-                 recorded_by: v.recorded_by, created_at: DEMO_AT };
-    }));
     saveLocal("components", demoRows("components", DEMO_COMPONENTS, { company_id: null, created_at: DEMO_AT }));
     saveLocal("originations", demoRows("originations", DEMO_ORIGINATIONS, { created_at: DEMO_AT }));
     saveLocal("positions", demoRows("positions", DEMO_POSITIONS, { created_at: DEMO_AT }));
     saveLocal("appointments", demoRows("appointments", DEMO_APPOINTMENTS, { created_at: DEMO_AT }));
     saveLocal("tasks", demoRows("tasks", DEMO_TASKS, { created_at: DEMO_AT }));
     saveLocal("investments", demoRows("investments", DEMO_INVESTMENTS, { created_at: DEMO_AT }));
-    saveLocal("revenues", DEMO_REVENUES);
+    saveLocal("offerings", demoRows("offerings", DEMO_OFFERINGS, { created_at: DEMO_AT }));
+    saveLocal("purchases", DEMO_PURCHASES);
+    saveLocal("transfers", DEMO_TRANSFERS.map(function (t, i) {
+        return { id: i + 1, company_id: 1, kind: t[0], amount: t[1], from_component_id: t[2], to_component_id: t[3],
+                 party_id: t[4], source_model: t[7] ? t[7][0] : null, source_id: t[7] ? t[7][1] : null,
+                 description: t[6], on: t[5], recorded_by: 1, created_at: DEMO_AT };
+    }));
     saveLocal("scores", DEMO_SCORES.map(function (sc, i) {
         return { id: i + 1, submission_model: sc[0], submission_id: sc[1], party_id: sc[2],
                  value: sc[3], created_at: DEMO_AT };

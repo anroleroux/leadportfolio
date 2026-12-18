@@ -44,7 +44,7 @@ function nextLocalId(model) {
    …) are not rewritten either; they are followed to the current
    version with currentId() when read. */
 
-var SUBMISSION_MODELS = ["components", "originations", "positions", "appointments", "tasks", "investments"];
+var SUBMISSION_MODELS = ["components", "originations", "offerings", "positions", "appointments", "tasks", "investments"];
 
 function byPosition(a, b) { return a.position - b.position; }
 function isAccepted(row) { return row.status === "accepted"; }
@@ -142,7 +142,7 @@ function pendingSubmissions(rootId) {
     var all = loadLocal("components").filter(function (c) {
         return c.parent_id !== null && rootOf(c.id) && rootOf(c.id).id === rootId;
     }).map(function (r) { return { model: "components", row: r }; });
-    ["positions", "tasks", "investments"].forEach(function (m) {
+    ["positions", "tasks", "investments", "offerings"].forEach(function (m) {
         rowsInPortfolio(m, rootId).forEach(function (r) { all.push({ model: m, row: r }); });
     });
     appointmentsInPortfolio(rootId).forEach(function (r) { all.push({ model: "appointments", row: r }); });
@@ -178,12 +178,34 @@ function originatorOf(componentId) {
 
 /* ---- Seams ----
    Mechanisms are separate concerns, connected later. The domain calls
-   only these two functions; replace their bodies to plug one in. */
+   only these functions; replace their bodies to plug one in. */
 
-/* Who may accept submissions on a component: for now the originator
-   holding it (ADR 0001, 0002). */
+/* Who decides on a component: for now the originator holding it. */
 function authorityOf(componentId) {
     return originatorOf(componentId);
+}
+
+/* Who accepts what `submitterId` submits (or confirms what they did)
+   on a component: never the submitter themselves. The chain runs up
+   the originators of the component and its ancestors, then the
+   company's owners, largest holding first; the first party in it who
+   isn't the submitter decides. Only a company's sole owner, with no
+   one above, accepts their own (ADR 0003). */
+function approverOf(componentId, submitterId) {
+    var chain = [], c = componentById(componentId), guard = 0, root = null;
+    while (c && guard++ < 100) {
+        var own = ownOriginatorOf(c.id);
+        if (own && chain.indexOf(own) === -1) chain.push(own);
+        if (c.parent_id === null) { root = c; break; }
+        c = componentById(currentId("components", c.parent_id));
+    }
+    if (root) {
+        loadLocal("holdings").filter(function (h) { return h.company_id === root.company_id && h.percent > 0; })
+            .sort(function (a, b) { return b.percent - a.percent; })
+            .forEach(function (h) { if (chain.indexOf(h.party_id) === -1) chain.push(h.party_id); });
+    }
+    var other = chain.filter(function (p) { return p !== submitterId; })[0];
+    return other || (chain.indexOf(submitterId) !== -1 ? submitterId : null);
 }
 
 /* A submission's combined score from all of its individual scores
@@ -192,19 +214,30 @@ function combineScores(scores) {
     return scores.length ? scores.reduce(function (sum, s) { return sum + s.value; }, 0) : null;
 }
 
+/* The part of revenue a component pays the company. */
+function levyRate(companyId) {
+    return 0.15;
+}
+
 var SCORE_SCALE = [1, 2, 3, 4, 5];   // what the score buttons offer
+
+/* Percent of every component's stake reserved for its originator, for
+   the effort of expanding it: no one else can take it. */
+var ORIGINATOR_STAKE = 2;
 
 /* ---- Ownership ----
    A company is owned through holdings (percent of the company). An
    owner allocates part of their holding to a portfolio as its root
    stake; every component's stake is a percent of its parent's, and a
-   task's stake a percent of its component's. All percentages here are
-   converted to percent *of the company*.
+   task's or offering's stake a percent of its component's. All
+   percentages here are converted to percent *of the company*.
 
-   Who owns a stake: a completed task's stake belongs to whoever did
-   it; everything else in a component — open tasks' stakes and the part
-   not given to children or tasks — belongs to the originator holding
-   that component. Only accepted components and tasks count. */
+   Within a component's stake: ORIGINATOR_STAKE is its originator's;
+   offerings, once bought, are the buyer's; children and tasks take
+   their parts; the rest is held by the originator. A completed task's
+   stake is earned by whoever did it — unless they held a paid position
+   on the component then, when it stays with the originator. Only
+   accepted rows count. */
 
 function directHolding(companyId, partyId) {
     return loadLocal("holdings").filter(function (h) { return h.company_id === companyId && h.party_id === partyId; })
@@ -232,46 +265,80 @@ function companyStake(componentId) {
     return 0;
 }
 
-/* Room left in a component's stake (percent of it). */
+/* The accepted rows that take a part of a component's stake. */
+function stakeTakers(componentId) {
+    return {
+        components: childrenOf(componentId).filter(isAccepted),
+        tasks: rowsOn("tasks", componentId).filter(isAccepted),
+        offerings: rowsOn("offerings", componentId).filter(isAccepted)
+    };
+}
+
+/* Room left in a component's stake (percent of it), leaving out one
+   row (the one a replacement would supersede). */
 function stakeLeft(componentId, exceptModel, exceptId) {
-    var used = childrenOf(componentId).filter(function (c) {
-        return isAccepted(c) && !(exceptModel === "components" && c.id === exceptId);
-    }).concat(rowsOn("tasks", componentId).filter(function (t) {
-        return isAccepted(t) && !(exceptModel === "tasks" && t.id === exceptId);
-    })).reduce(function (sum, r) { return sum + (r.stake || 0); }, 0);
+    var takers = stakeTakers(componentId), used = ORIGINATOR_STAKE;
+    Object.keys(takers).forEach(function (m) {
+        takers[m].forEach(function (r) { if (!(m === exceptModel && r.id === exceptId)) used += r.stake || 0; });
+    });
     return Math.max(0, 100 - used);
 }
 
+/* Did a party hold a paid position on a component on a date? */
+function heldPositionOn(partyId, componentId, date) {
+    var day = String(date).slice(0, 10);
+    return loadLocal("appointments").some(function (a) {
+        var p = rowById("positions", currentId("positions", a.position_id));
+        return a.party_id === partyId && isAccepted(a) && p && currentId("components", p.component_id) === componentId &&
+               a.starts_on <= day && (!a.ends_on || a.ends_on >= day);
+    });
+}
+
+/* Whoever earns a completed task's stake, or null (not completed, or
+   done in a paid position — then it stays with the originator). */
+function earnerOf(t) {
+    if (!t.completed_at || !t.assignee_id) return null;
+    return heldPositionOn(t.assignee_id, currentId("components", t.component_id), t.completed_at) ? null : t.assignee_id;
+}
+
+function purchaseOf(offeringId) { return findBy("purchases", "offering_id", offeringId) || null; }
+
 /* Hand out a component's stake (pct, percent of the company) to its
-   owners by calling add(partyId, "held" | "earned", pct). */
+   owners by calling add(partyId, "held" | "earned" | "bought", pct). */
 function spreadStake(c, pct, add) {
-    var left = 100;
-    childrenOf(c.id).filter(isAccepted).forEach(function (k) {
+    var holder = originatorOf(c.id), takers = stakeTakers(c.id), left = 100 - ORIGINATOR_STAKE;
+    add(holder, "held", pct * ORIGINATOR_STAKE / 100);
+    takers.components.forEach(function (k) {
         left -= k.stake;
         spreadStake(k, pct * k.stake / 100, add);
     });
-    rowsOn("tasks", c.id).filter(isAccepted).forEach(function (t) {
+    takers.tasks.forEach(function (t) {
         if (!t.stake) return;
         left -= t.stake;
-        if (t.completed_at && t.assignee_id) add(t.assignee_id, "earned", pct * t.stake / 100);
-        else add(originatorOf(c.id), "held", pct * t.stake / 100);
+        var earner = earnerOf(t);
+        add(earner || holder, earner ? "earned" : "held", pct * t.stake / 100);
     });
-    add(originatorOf(c.id), "held", pct * Math.max(0, left) / 100);
+    takers.offerings.forEach(function (o) {
+        left -= o.stake;
+        var bought = purchaseOf(o.id);
+        add(bought ? bought.party_id : holder, bought ? "bought" : "held", pct * o.stake / 100);
+    });
+    add(holder, "held", pct * Math.max(0, left) / 100);
 }
 
 function ownershipTally() {
     var out = {};
     function add(partyId, key, pct) {
         if (!partyId || !pct) return;
-        out[partyId] = out[partyId] || { direct: 0, held: 0, earned: 0 };
+        out[partyId] = out[partyId] || { direct: 0, held: 0, earned: 0, bought: 0 };
         out[partyId][key] += pct;
     }
     return { out: out, add: add };
 }
 
-/* Who owns what of a company: { partyId: { direct, held, earned } },
-   all in percent of the company. Direct is the holding left after
-   allocating to portfolios. */
+/* Who owns what of a company: { partyId: { direct, held, earned,
+   bought } }, all in percent of the company. Direct is the holding
+   left after allocating to portfolios. */
 function ownershipOf(companyId) {
     var t = ownershipTally();
     loadLocal("holdings").filter(function (h) { return h.company_id === companyId; }).forEach(function (h) {
@@ -296,15 +363,94 @@ function pct(value) {
     return (Math.round(value * 100) / 100) + "%";
 }
 
-function latestValuation(companyId) {
-    return loadLocal("valuations").filter(function (v) { return v.company_id === companyId; })
-        .sort(function (a, b) { return a.as_of < b.as_of ? 1 : -1; })[0] || null;
+/* ---- Value ----
+   Only originators price stakes, by offering them; a company's value
+   is what the latest purchase implies: price ÷ the share of the
+   company bought. */
+
+/* The share of the company an offering is, and what it implies. */
+function offeringCompanyPct(o) {
+    return companyStake(currentId("components", o.component_id)) * o.stake / 100;
 }
 
-/* What a percent of a company is worth at its latest valuation. */
+function impliedValue(o) {
+    var share = offeringCompanyPct(o);
+    return share > 0 ? o.price * 100 / share : null;
+}
+
+/* The latest sale in a company: { offering, purchase, value } or null. */
+function latestSale(companyId) {
+    var sales = loadLocal("purchases").map(function (pu) {
+        var o = rowById("offerings", pu.offering_id), root = o && rootOf(currentId("components", o.component_id));
+        return root && root.company_id === companyId ? { offering: o, purchase: pu, value: impliedValue(o) } : null;
+    }).filter(Boolean).sort(function (a, b) { return a.purchase.created_at < b.purchase.created_at ? 1 : -1; });
+    return sales[0] || null;
+}
+
+function companyValue(companyId) {
+    var sale = latestSale(companyId);
+    return sale ? sale.value : null;
+}
+
+/* What a percent of a company is worth at its latest sale. */
 function worth(companyId, pct) {
-    var v = latestValuation(companyId);
-    return v ? v.value * pct / 100 : null;
+    var v = companyValue(companyId);
+    return v === null ? null : v * pct / 100;
+}
+
+/* ---- Budgets ----
+   One ledger, `transfers`, for the whole company. Every component has
+   a budget, and so does the company itself (component null). Money
+   comes in from outside (revenue, investment, purchase), moves inside
+   (levy, grant, service) and goes out (expense). */
+
+var TRANSFER_IN = ["revenue", "investment", "purchase"];
+var TRANSFER_OUT = ["expense"];
+var TRANSFER_LABELS = { revenue: "Revenue", investment: "Investment", purchase: "Stake bought", levy: "Levy",
+                        grant: "Grant", service: "Service", expense: "Expense" };
+
+function transfersOf(companyId) {
+    return loadLocal("transfers").filter(function (t) { return t.company_id === companyId; });
+}
+
+/* Money into (+) and out of (−) a budget: componentId, or null for
+   the company's own. */
+function budgetLines(companyId, componentId) {
+    return transfersOf(companyId).map(function (t) {
+        var into = TRANSFER_OUT.indexOf(t.kind) === -1 && currentId("components", t.to_component_id) === componentId;
+        var out = TRANSFER_IN.indexOf(t.kind) === -1 && currentId("components", t.from_component_id) === componentId;
+        return into ? { t: t, amount: t.amount } : out ? { t: t, amount: -t.amount } : null;
+    }).filter(Boolean).sort(function (a, b) { return a.t.on < b.t.on ? 1 : a.t.on > b.t.on ? -1 : b.t.id - a.t.id; });
+}
+
+function budgetOf(companyId, componentId) {
+    return budgetLines(companyId, componentId).reduce(function (sum, l) { return sum + l.amount; }, 0);
+}
+
+function recordTransfer(fields) {
+    var rows = loadLocal("transfers");
+    var row = { id: nextLocalId("transfers"), company_id: fields.company_id, kind: fields.kind, amount: fields.amount,
+                from_component_id: fields.from_component_id === undefined ? null : fields.from_component_id,
+                to_component_id: fields.to_component_id === undefined ? null : fields.to_component_id,
+                party_id: fields.party_id || null, source_model: fields.source_model || null, source_id: fields.source_id || null,
+                description: fields.description || "", on: fields.on || nowIso().slice(0, 10),
+                recorded_by: actingPartyId(), created_at: nowIso() };
+    rows.push(row);
+    saveLocal("transfers", rows);
+    return row;
+}
+
+/* Revenue lands on the component that earned it; the levy goes on to
+   the company straight away. */
+function recordRevenue(companyId, componentId, amount, on, description) {
+    var rev = recordTransfer({ company_id: companyId, kind: "revenue", amount: amount, to_component_id: componentId,
+                               on: on, description: description });
+    var levy = Math.round(amount * levyRate(companyId) * 100) / 100;
+    if (levy > 0) {
+        recordTransfer({ company_id: companyId, kind: "levy", amount: levy, from_component_id: componentId,
+                         to_component_id: null, source_model: "transfers", source_id: rev.id, on: on,
+                         description: Math.round(levyRate(companyId) * 100) + "% of " + description });
+    }
 }
 
 /* ---- Acting party ----
@@ -347,6 +493,7 @@ function submitRow(model, fields) {
     row.score = null;
     row.status = "submitted";
     row.accepted_at = null;
+    row.accepted_by = null;
     rows.push(row);
     saveLocal(model, rows);
     refresh();
@@ -395,16 +542,24 @@ function componentOfSubmission(model, row) {
     return currentId("components", row.component_id);
 }
 
+function approverOfSubmission(model, row) {
+    return approverOf(componentOfSubmission(model, row), row.submitted_by);
+}
+
 function canAccept(model, row) {
-    return isSubmitted(row) && authorityOf(componentOfSubmission(model, row)) === actingPartyId() && !acceptBlocker(model, row);
+    return isSubmitted(row) && approverOfSubmission(model, row) === actingPartyId() && !acceptBlocker(model, row);
 }
 
 /* Why a submission can't be accepted yet, or null. */
 function acceptBlocker(model, row) {
-    if ((model === "components" && row.parent_id !== null) || model === "tasks") {
-        var holder = model === "tasks" ? currentId("components", row.component_id) : currentId("components", row.parent_id);
+    var holder = model === "components" ? (row.parent_id === null ? null : currentId("components", row.parent_id))
+               : (model === "tasks" || model === "offerings") ? currentId("components", row.component_id) : null;
+    if (holder !== null) {
         var left = stakeLeft(holder, model, row.replaces_id);
         if ((row.stake || 0) > left) return "Only " + pct(left) + " of the stake is left";
+    }
+    if (model === "offerings" && originatorOf(currentId("components", row.component_id)) !== row.submitted_by) {
+        return "Only the originator holding it can offer its stake";
     }
     return null;
 }
@@ -414,7 +569,29 @@ function acceptSubmission(model, id) {
     if (!row || !canAccept(model, row)) return;
     var at = nowIso();
     if (row.replaces_id) updateRow(model, row.replaces_id, { status: "superseded" });
-    updateRow(model, id, { status: "accepted", accepted_at: at });
+    updateRow(model, id, { status: "accepted", accepted_at: at, accepted_by: actingPartyId() });
+    /* Accepted money comes in through the ledger. */
+    if (model === "investments" && row.kind === "money") {
+        var c = currentId("components", row.component_id);
+        recordTransfer({ company_id: rootOf(c).company_id, kind: "investment", amount: row.value, to_component_id: c,
+                         party_id: row.party_id, source_model: "investments", source_id: row.id,
+                         on: at.slice(0, 10), description: row.description });
+    }
+    refresh();
+}
+
+/* An investor buys an accepted, unsold offering at its price. Not a
+   submission: the price was already accepted, the choice is theirs. */
+function buyOffering(id) {
+    var o = rowById("offerings", id), me = actingPartyId();
+    if (!o || !isAccepted(o) || purchaseOf(id) || o.submitted_by === me) return;
+    var at = nowIso(), rows = loadLocal("purchases"), c = currentId("components", o.component_id);
+    var pu = { id: nextLocalId("purchases"), offering_id: id, party_id: me, created_at: at };
+    rows.push(pu);
+    saveLocal("purchases", rows);
+    recordTransfer({ company_id: rootOf(c).company_id, kind: "purchase", amount: o.price, to_component_id: c,
+                     party_id: me, source_model: "purchases", source_id: pu.id, on: at.slice(0, 10),
+                     description: pct(o.stake) + " of " + componentById(c).name });
     refresh();
 }
 
@@ -425,11 +602,16 @@ function takeTask(id) {
     refresh();
 }
 
-/* The authority confirms a done task: its stake is then earned by the
-   assignee. Undone by moving the task on again. */
+/* Who confirms a task done: the approver above the one who did it. */
+function confirmerOf(t) {
+    return approverOf(currentId("components", t.component_id), t.assignee_id);
+}
+
+/* Confirming a done task makes it final; its stake is then earned by
+   whoever did it (unless they did it in a paid position). */
 function completeTask(id) {
     var t = rowById("tasks", id);
-    if (!t || t.progress !== "done" || authorityOf(currentId("components", t.component_id)) !== actingPartyId()) return;
+    if (!t || t.progress !== "done" || !t.assignee_id || confirmerOf(t) !== actingPartyId()) return;
     updateRow("tasks", id, { completed_at: nowIso() });
     refresh();
 }
@@ -461,10 +643,10 @@ function money(amount) {
 
 var KIND_LABELS = { portfolio: "Portfolio", program: "Program", project: "Project", product: "Product",
                     service: "Service", capability: "Business capability" };
-var MODEL_LABELS = { components: "Component", originations: "Originator", positions: "Position", appointments: "Appointment",
+var MODEL_LABELS = { components: "Component", originations: "Originator", offerings: "Offering", positions: "Position", appointments: "Appointment",
                      tasks: "Task", investments: "Investment" };
 var RETURN_LABELS = { none: "No return", repayment: "Repayment", revenue_share: "Revenue share",
-                      equity: "Equity", in_kind: "In kind" };
+                      in_kind: "In kind" };
 var PROGRESS_LABELS = { open: "Open", in_progress: "In progress", done: "Done" };
 
 function partyName(id) {
@@ -482,6 +664,32 @@ function statusTag(row) {
     if (isAccepted(row)) return "";
     return '<span class="tag tag--submitted">Submitted' +
            (row.score !== null && row.score !== undefined ? ' · ' + esc(row.score) : '') + '</span>';
+}
+
+/* Who is on the other side of a ledger line, seen from `amount`'s
+   budget. */
+function counterpart(t, incoming) {
+    var name = function (id) { return id === null ? "the company" : componentById(currentId("components", id)).name; };
+    if (t.party_id && (t.kind === "investment" || t.kind === "purchase")) return "from " + partyName(t.party_id);
+    if (t.kind === "revenue") return "from outside";
+    if (t.kind === "expense") return "paid out";
+    return incoming ? "from " + name(t.from_component_id) : "to " + name(t.to_component_id);
+}
+
+/* A budget's ledger lines, newest first. */
+function ledgerList(lines) {
+    if (!lines.length) return '<p class="block__empty">Nothing in or out yet.</p>';
+    return '<ul class="rows">' + lines.map(function (l) {
+        var t = l.t, incoming = l.amount > 0;
+        return '<li class="row">' +
+                   '<div class="row__main">' +
+                       '<p class="row__title"><span class="tag tag--' + esc(t.kind) + '">' + esc(TRANSFER_LABELS[t.kind]) + '</span> ' + esc(t.description) + '</p>' +
+                       '<p class="row__meta">' + esc(t.on) + ' · ' + esc(counterpart(t, incoming)) + '</p>' +
+                   '</div>' +
+                   '<div class="row__side"><span class="figure ' + (incoming ? 'figure--in' : 'figure--out') + '">' +
+                       (incoming ? '+' : '−') + esc(money(Math.abs(l.amount))) + '</span></div>' +
+               '</li>';
+    }).join("") + '</ul>';
 }
 
 function returnLine(inv) {

@@ -1,7 +1,8 @@
 /* ---- queue — a portfolio's submissions not yet accepted ----
    Highest score first, so the authority can pick the next best item;
    unscored ones last, oldest first. Anyone but the submitter can score
-   (one score each, changeable); only the authority sees Accept.
+   (one score each, changeable); only the approver — the authority
+   above the submitter, never the submitter — sees Accept.
    Submissions don't necessarily compete — nothing here is rejected. */
 
 /* The fields a replacement may change, per model, for the diff. */
@@ -39,11 +40,12 @@ function queueItem(item) {
                '</div>' +
                '<div class="qitem__main">' +
                    '<p class="qitem__kind">' + esc(row.replaces_id ? "Change to " + MODEL_LABELS[model].toLowerCase() : MODEL_LABELS[model]) +
-                       (where && model !== "components" && model !== "originations" ? ' · on ' + esc(where.name) : '') +
+                       (where && ["components", "originations", "offerings"].indexOf(model) === -1 ? ' · on ' + esc(where.name) : '') +
                        (model === "components" && where && !row.replaces_id ? ' · under ' + esc(where.name) : '') + '</p>' +
                    '<p class="qitem__title">' + esc(submissionTitle(model, row)) + '</p>' +
                    (row.replaces_id ? changeList(model, row) : '<p class="qitem__text">' + esc(submissionDetail(model, row)) + '</p>') +
-                   '<p class="qitem__meta">Submitted by ' + esc(partyName(row.submitted_by)) + ' · ' + esc(row.created_at.slice(0, 10)) + '</p>' +
+                   '<p class="qitem__meta">Submitted by ' + esc(partyName(row.submitted_by)) + ' · ' + esc(row.created_at.slice(0, 10)) +
+                       ' · decided by ' + esc(partyName(approverOfSubmission(model, row))) + '</p>' +
                '</div>' +
                '<div class="qitem__act">' +
                    (own ? '<span class="qitem__own">Your submission</span>'
@@ -52,7 +54,7 @@ function queueItem(item) {
                                      'aria-pressed="' + (mine === v) + '" onclick="scoreSubmission(\'' + model + '\', ' + row.id + ', ' + v + ')">' + v + '</button>';
                           }).join("") + '</div>') +
                    (canAccept(model, row) ? '<button class="btn" type="button" onclick="acceptSubmission(\'' + model + '\', ' + row.id + ')">Accept</button>' : '') +
-                   (authorityOf(componentOfSubmission(model, row)) === me && acceptBlocker(model, row)
+                   (approverOfSubmission(model, row) === me && acceptBlocker(model, row)
                        ? '<span class="qitem__blocked">' + esc(acceptBlocker(model, row)) + '</span>' : '') +
                '</div>' +
            '</li>';
@@ -61,6 +63,7 @@ function queueItem(item) {
 function submissionTitle(model, row) {
     if (model === "components") return row.name;
     if (model === "originations") return partyName(row.party_id) + " to originate " + componentById(currentId("components", row.component_id)).name;
+    if (model === "offerings") return pct(row.stake) + " of " + componentById(currentId("components", row.component_id)).name + " for " + money(row.price);
     if (model === "positions") return row.title;
     if (model === "tasks") return row.title;
     if (model === "appointments") {
@@ -72,6 +75,11 @@ function submissionTitle(model, row) {
 
 function submissionDetail(model, row) {
     if (model === "components") return KIND_LABELS[row.kind] + " · stake " + pct(row.stake) + " — " + row.summary;
+    if (model === "offerings") {
+        var v = impliedValue(row);
+        return pct(offeringCompanyPct(row)) + " of the company" + (v ? ", valuing it at " + money(Math.round(v)) : "") +
+               (row.terms ? " — " + row.terms : "");
+    }
     if (model === "originations") {
         var c = currentId("components", row.component_id);
         return "Would hold this part's stake (" + pct(companyStake(c)) + " of the company), now held by " + partyName(originatorOf(c)) + ".";

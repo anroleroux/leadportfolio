@@ -209,6 +209,9 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--amber); outline
 .table td:not(:first-child), .table th:not(:first-child) { text-align: right; }
 .table tr.is-me td { background: #FFFCF3; }
 .block__note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.block__note--lead { margin: -20px 0 32px; font-size: 13px; }
+.block__actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.block__head h3 .count { margin-left: 6px; font-weight: 500; }
 
 .block { margin-bottom: 32px; }
 .block__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
@@ -227,6 +230,11 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--amber); outline
 .row__side { display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; gap: 6px; align-items: center; max-width: 50%; }
 .figure { font-family: var(--mono); font-weight: 700; font-size: 14px; white-space: nowrap; }
 .figure small { font-weight: 400; color: var(--muted); }
+.figure--in { color: #1E6B3A; }
+.figure--out { color: #9E2A1D; }
+.tag--levy, .tag--grant, .tag--service { background: #E3EEFF; color: #1D4E9E; }
+.tag--revenue, .tag--investment, .tag--purchase { background: #DFF3E5; color: #1E6B3A; }
+.tag--expense { background: #FBE6E3; color: #9E2A1D; }
 
 .chip {
     font-family: var(--mono); font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 0;

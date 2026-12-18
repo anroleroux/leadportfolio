@@ -4,9 +4,11 @@
 A company's owner allocates a **stake** (a percentage of the company) to a
 portfolio; its originator splits that stake over the portfolio's parts and
 their tasks, and hands parts to other originators. Completing a task earns
-its stake, and every stake is worth more as the company's value grows.
+its stake (unless it was done in a paid position), and every stake is worth
+more as the company's value grows. Originators may **offer** part of a stake
+for sale at a price they set; the latest sale sets the company's value.
 People can also **invest** money, time or assets on agreed terms, or **work**
-in salaried positions.
+in salaried positions. Money moves through one **ledger** per company.
 
 Built the **unframe** way (see `.claude/skills/unframe/SKILL.md`): plain
 HTML/CSS/JS, a small Proxy reactivity core, and an `awk`-based Makefile that
@@ -24,21 +26,25 @@ one demo company and portfolio, and the screens cover ownership and the
 whole submission loop:
 
 - **Home** — the companies; start one (you own all of it).
-- **Company** — its value (record a new valuation as an owner), who owns
-  what (direct, held as originator, earned) and what it is worth, and its
-  portfolios; an owner starts a portfolio by allocating part of their
-  holding to it, and becomes its originator.
+- **Company** — its value (implied by the latest purchase of an offered
+  stake), who owns what (direct, held as originator, earned, bought) and
+  what it is worth, the company's own budget (levies in, grants out to
+  parts), and its portfolios; an owner starts a portfolio by allocating
+  part of their holding to it, and becomes its originator.
 - **Portfolio → Structure** — the component tree with each part's stake,
   and for the selected component its stake and worth, its originator
-  (apply to originate it), who owns its stake, positions (apply), tasks
-  (each with a stake: anyone takes an open one and moves it on; the
-  originator confirms it done, and its stake is earned), investments and
-  revenue. Anything not yet
+  (apply to originate it), who owns its stake, offerings (buy one),
+  positions (apply), tasks (each with a stake: anyone takes an open one and
+  moves it on; the authority above the one who did it confirms it done, and
+  its stake is earned — unless they did it in a paid position), investments,
+  and its budget ledger (revenue, expenses, paying another part for a
+  service). Anything not yet
   accepted is shown in place, tagged with its score; every row can be
   submitted to, and accepted rows take a "Suggest a change".
 - **Portfolio → Submissions** — everything not yet accepted, highest score
   first. Anyone but the submitter scores 1–5 (one score each, changeable);
-  only the authority sees **Accept**. A change shows its field-by-field diff.
+  only the approver — the authority above the submitter — sees **Accept**.
+  A change shows its field-by-field diff.
 - **Acting as** (header) — there is no sign-in offline: pick any party, or
   add a new one, to see the app as them. Stored in localStorage
   `acting_party` (UI state, not a model).
@@ -49,13 +55,15 @@ later, behind `//online` markers.
 ## Seams
 
 Decision and scoring mechanisms are separate concerns, connected later.
-The domain calls only these two functions in `ui/layout.js`; replacing
-their bodies plugs a mechanism in (see `docs/adr/`):
+The domain calls only these functions in `ui/layout.js`; replacing their
+bodies plugs a mechanism in (see `docs/adr/`):
 
 | Function | Now |
 |---|---|
 | `authorityOf(componentId)` → party id | the originator holding the component: its own, else the nearest above |
+| `approverOf(componentId, submitterId)` → party id | the first party up the chain — the component's own originator, each own originator above, then the company's owners by holding — who isn't the submitter; a sole owner at the top accepts their own (ADR 0003) |
 | `combineScores(scores)` → number \| null | the sum of the individual values |
+| `levyRate(companyId)` → fraction | 0.15 of every revenue, to the company's budget |
 
 ## Build
 
@@ -93,7 +101,7 @@ GLOSSARY.md  the domain's terms
 | Path | View |
 |---|---|
 | `""` | Home: what the platform is for, and the companies (any unknown path falls back to it) |
-| `c/<companies.slug>` | A company: value, ownership, portfolios |
+| `c/<companies.slug>` | A company: value, ownership, budget, portfolios |
 | `p/<root.slug>` | A portfolio's structure, its root selected |
 | `p/<root.slug>/<component.slug>` | The structure with that component selected |
 | `p/<root.slug>/submissions` | The portfolio's submissions not yet accepted |
@@ -108,13 +116,13 @@ and timestamps are ISO 8601 text.
 
 ```
 companies ─┬─< holdings >── parties                (who owns the company directly)
-           ├─< valuations                          (what it is worth, over time)
+           ├─< transfers                           (the ledger: every budget's money)
            └─< components (company_id: roots only) ─┬─< components (parent_id: the tree)
                                                     ├─< originations >── parties
+                                                    ├─< offerings ──< purchases >── parties
                                                     ├─< positions ──< appointments >── parties
                                                     ├─< tasks ──< tasks (parent_id: breakdown)
-                                                    ├─< investments >── parties
-                                                    └─< revenues
+                                                    └─< investments >── parties
 parties ─┬── submission fields on every submission (replaces_id: a change to an accepted row)
          └─< scores >── any submission (submission_model, submission_id)
 ```
@@ -129,26 +137,40 @@ its **parent's** stake — a component's of its parent component's, a task's
 of its component's — and the stakes given out under one component never add
 up to more than 100%.
 
+Of every component's stake, `ORIGINATOR_STAKE` (2%) is reserved for the
+originator holding it — for the effort of breaking it down — and can't be
+given out. The other 98% is shared by its child components, its tasks and
+its offerings.
+
 Who owns a stake, worked out on read (only accepted rows count):
 
-- a **completed** task's stake belongs to whoever did it (**earned**);
-- everything else under a component — open tasks' stakes and whatever is
-  not given out — belongs to the **originator holding** it: its own
-  originator if it has one, else the nearest originator above (**held**).
+- the **2% originator stake** belongs to the originator holding the
+  component (**held**);
+- a **completed** task's stake belongs to whoever did it (**earned**) —
+  unless they held a paid position on that component when it was
+  completed: paid work earns no stake, and it stays with the holder;
+- a **bought** offering's stake belongs to its buyer (**bought**);
+- everything else — open tasks, unsold offerings and whatever is not given
+  out — belongs to the **originator holding** it: its own originator if it
+  has one, else the nearest originator above (**held**).
 
 So the portfolio's originator owns all of it at first; accepting someone
 else as originator of a part hands that part's stake over; completing tasks
-turns held stakes into earned ones. Percentages only move when work is
-done; their **worth** is the percentage × the company's latest valuation.
+and selling offerings turn held stakes into earned and bought ones. Their
+**worth** is the percentage × the company's **value**, which is implied by
+the latest purchase: an offering's price ÷ its share of the company.
 
 ### Submission fields
 
 Every **submission** — `components` (except a portfolio's root),
-`originations`, `positions`, `appointments`, `tasks` and `investments` — carries the same
+`originations`, `offerings`, `positions`, `appointments`, `tasks` and `investments` — carries the same
 fields. Anyone may submit. Submissions are never rejected: parties
-**score** them, and the scores help the authority (for now the
-**originator** of the root component) select the next best item to
-**accept**. Submissions don't necessarily compete; ones not accepted simply
+**score** them, and the scores help the **approver** select the next best
+item to **accept**. The approver is always an authority *above* the
+submitter, never the submitter: the component's own originator, else the
+next own originator up the tree, else the company's owners (largest holding
+first). Only a sole owner submitting at the top, with no one above, accepts
+their own (`approverOf`, ADR 0003). Submissions don't necessarily compete; ones not accepted simply
 stay `submitted`. Only `accepted` rows count as part of the portfolio
 (budget, breakdown, who holds what).
 
@@ -159,7 +181,7 @@ appointment's `position_id`, …) are not rewritten: they are followed through
 accepted replacements to the current version when read. The one exception
 to "never edited" is a task's working state — `assignee_id` and `progress`
 are set directly by the party doing the work, and `completed_at` by the
-originator holding it when they confirm it done.
+approver above the assignee when they confirm it done.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -167,7 +189,8 @@ originator holding it when they confirm it done.
 | `replaces_id` | integer \| null | → the same model's `id`; the accepted row this one would replace |
 | `score` | number \| null | the combined score, derived from its `scores` rows by the scoring mechanism (a separate concern, connected later); null until scored. Higher is better |
 | `status` | text | `submitted` \| `accepted` \| `superseded` (investments and appointments add `withdrawn`; appointments add `ended`) |
-| `accepted_at` | text \| null | when the authority accepted it; null while `submitted` |
+| `accepted_at` | text \| null | when the approver accepted it; null while `submitted` |
+| `accepted_by` | integer \| null | → `parties.id`; the approver who accepted it; null while `submitted` |
 
 ### `companies`
 
@@ -196,21 +219,6 @@ starts (trading holdings is not modelled yet).
 
 A party's **direct** ownership is their holdings less the stakes of the
 portfolios they started (their allocations).
-
-### `valuations`
-
-What a company is worth, recorded by an owner (a party with a holding).
-The latest by `as_of` prices every stake.
-
-| Field | Type | Notes |
-|---|---|---|
-| `id` | integer | PK |
-| `company_id` | integer | → `companies.id` |
-| `value` | number | rand |
-| `as_of` | text | date |
-| `note` | text | what changed |
-| `recorded_by` | integer | → `parties.id` |
-| `created_at` | text | |
 
 ### `parties`
 
@@ -244,9 +252,9 @@ belonging to a company.
 
 ### `originations`
 
-Who originates a component: holds its stake and accepts submissions in it.
-Anyone may apply by submitting one; the originator currently holding the
-component accepts. A portfolio's first origination (its starter) is created
+Who originates a component: holds its stake and accepts others'
+submissions in it. Anyone may apply by submitting one; the approver above
+the applicant accepts. A portfolio's first origination (its starter) is created
 accepted with it.
 
 | Field | Type | Notes |
@@ -261,9 +269,44 @@ A component's **own originator** is the party of its latest accepted
 origination (by `accepted_at`); without one, the nearest originator above
 **holds** it.
 
+### `offerings`
+
+Part of a component's stake put up for sale. Only the originator holding
+the component may offer (it is their stake that is sold), and they set the
+price; the approver above them accepts the offering before it can be
+bought. Investors choose whether to buy.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `component_id` | integer | → `components.id` |
+| `stake` | number | percent of the component's stake; counts against its 98% like a child's or a task's |
+| `price` | number | rand, for the whole offering |
+| `terms` | text | in words |
+| `created_at` | text | |
+| + submission fields | | `submitted_by` must be the originator holding the component |
+
+An accepted offering with no purchase is **open**.
+
+### `purchases`
+
+An investor buying an accepted offering, whole. Not a submission: buying is
+the investor's choice. The price goes into the component's budget (a
+`purchase` transfer), the stake becomes the buyer's (**bought**), and the
+latest purchase sets the company's value.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `offering_id` | integer | → `offerings.id`; unique (one purchase per offering) |
+| `party_id` | integer | → `parties.id`; the buyer, not the offering's submitter |
+| `created_at` | text | orders sales: the latest sets the value |
+
 ### `positions`
 
-An ongoing paid role on a component, settled each pay period.
+An ongoing paid role on a component, settled each pay period. Work done
+by a party while appointed to a position on the task's component earns no
+stake.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -309,7 +352,7 @@ time open to anyone; salaried work is paid through positions instead.
 | `assignee_id` | integer \| null | → `parties.id`; anyone may take an open task |
 | `progress` | text | `open` \| `in_progress` \| `done` (only meaningful once `status` is `accepted`) |
 | `stake` | number | percent of its component's stake (0 for none); its own, not its parent task's |
-| `completed_at` | text \| null | when the originator holding it confirmed it done; from then its stake is earned by `assignee_id` and the task is final |
+| `completed_at` | text \| null | when the approver above `assignee_id` confirmed it done; from then the task is final and its stake is earned by `assignee_id`, unless they then held a paid position on the component |
 | `position` | integer | order among siblings |
 | `created_at` | text | |
 | + submission fields | | |
@@ -327,23 +370,47 @@ Resources put into a component at risk, on terms fixed when offered.
 | `description` | text | what is put in, e.g. "CNC machining, 40 h" |
 | `value` | number | rand value; for `money` the amount itself |
 | `hours` | number \| null | for `time` only |
-| `return_kind` | text | `none` \| `repayment` \| `revenue_share` \| `equity` \| `in_kind` |
-| `return_rate` | number \| null | percent: interest for `repayment`, share for `revenue_share` / `equity`; null otherwise |
+| `return_kind` | text | `none` \| `repayment` \| `revenue_share` \| `in_kind` (ownership is bought through `offerings`, not invested for) |
+| `return_rate` | number \| null | percent: interest for `repayment`, share for `revenue_share`; null otherwise |
 | `return_terms` | text | the terms in words |
 | `created_at` | text | |
 | + submission fields | | `submitted_by` is usually `party_id`; adds `withdrawn` |
 
-### `revenues`
+Accepting a `money` investment records an `investment` transfer into the
+component's budget.
 
-Income earned by a component (a product or service).
+### `transfers`
+
+The ledger: every movement of money into, out of and between budgets, one
+ledger per company. Each component has a budget and so does the company
+itself (`null` for a component id below). Rows are recorded directly, not
+submitted, and never edited.
 
 | Field | Type | Notes |
 |---|---|---|
 | `id` | integer | PK |
-| `component_id` | integer | → `components.id` |
-| `amount` | number | |
-| `received_on` | text | date |
+| `company_id` | integer | → `companies.id` |
+| `kind` | text | see below |
+| `amount` | number | rand, positive |
+| `from_component_id` | integer \| null | → `components.id`; the budget paying, null for the company's own (or from outside) |
+| `to_component_id` | integer \| null | → `components.id`; the budget receiving, null for the company's own (or going outside) |
+| `party_id` | integer \| null | → `parties.id`; the outside party, when there is one (investor, buyer) |
+| `source_model` | text \| null | the row that caused it: `investments`, `purchases` or `transfers` (a levy's revenue) |
+| `source_id` | integer \| null | → that model's `id` |
 | `description` | text | |
+| `on` | text | date |
+| `recorded_by` | integer | → `parties.id` |
+| `created_at` | text | |
+
+| `kind` | From → to | Recorded by |
+|---|---|---|
+| `investment` | outside → a component | accepting a `money` investment |
+| `purchase` | outside → a component | buying an offering |
+| `revenue` | outside → a component | the originator holding it |
+| `levy` | a component → the company | automatically with each revenue, `levyRate` of it |
+| `grant` | the company → a component | an owner |
+| `service` | a component → another component | the originator holding the payer, for work done |
+| `expense` | a component → outside | the originator holding it |
 
 ### `scores`
 
@@ -354,7 +421,7 @@ mechanism can recombine them later. Scores are anonymous to other parties:
 | Field | Type | Notes |
 |---|---|---|
 | `id` | integer | PK |
-| `submission_model` | text | `components` \| `positions` \| `appointments` \| `tasks` \| `investments` |
+| `submission_model` | text | `components` \| `originations` \| `offerings` \| `positions` \| `appointments` \| `tasks` \| `investments` |
 | `submission_id` | integer | → that model's `id` |
 | `party_id` | integer | → `parties.id`; the scorer. Unique with the two fields above |
 | `value` | number | its meaning is the scoring mechanism's |
@@ -362,25 +429,29 @@ mechanism can recombine them later. Scores are anonymous to other parties:
 
 ### Derived, not stored
 
-- **Budget** of a component = accepted `money` investments + revenues on it,
-  less the pay of its accepted, current appointments. Until pay settlement
-  per period is modelled, the screens show its two sides: **money in** and
-  **pay / month** (weekly pay × 52 / 12).
+- **Budget** of a component (or of the company) = the sum of its ledger:
+  transfers into it less transfers out of it. Pay isn't in the ledger yet:
+  the screens show **pay / month** (weekly pay × 52 / 12) beside it.
+- **Value** of a company = the latest purchase's offering price × 100 ÷
+  the offering's percent of the company; none until the first sale.
 - **Originator** of a component = its latest accepted origination's party,
   else the nearest above.
-- **Ownership** of a company per party = direct + held + earned (see
-  "Ownership — stakes"), and its **worth** at the latest valuation.
+- **Ownership** of a company per party = direct + held + earned + bought
+  (see "Ownership — stakes"), and its **worth** at the company's value.
 
-Not modelled yet, by decision: actual money transfers and payouts, pay
-settlement per period, how money flows between the company and its
-portfolios, trading holdings, how an investment's `equity` return turns
-into a stake (it is terms only for now), how scores are produced, and the
-decision/pay mechanisms that will later replace the originator's authority.
+Not modelled yet, by decision: actual payouts (the ledger records money,
+it doesn't move it), pay settlement per period through the ledger, how
+returns on investments are paid, trading holdings and reselling bought
+stakes, how scores are produced, and the decision/pay mechanisms that will
+later replace the originators' authority.
 
 ### Seeding
 
 `ui/demo.js` writes every model from one example — Thandi owns Nkosi
 Robotics, allocates 10% to the "Medium duty robotics product range" and
-splits it; Pieter originates the prototype project and has earned one
-task's stake — reseeding whenever `DEMO_VERSION` changes
+splits it; Pieter originates the prototype project, Sipho has earned one
+task's stake, Lerato's firmware was done in her paid position, Karoo bought
+an offered 20% of MD‑1 (setting the value at R3.5M), and the ledger holds
+investments, a grant, a service payment, an expense and a revenue with its
+levy — reseeding whenever `DEMO_VERSION` changes
 (stored under `demo_version`).

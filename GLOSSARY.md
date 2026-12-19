@@ -39,28 +39,36 @@ _Avoid_: Fee, commission
 A stake owned by the party who bought it: from a component, or from another owner.
 
 **Free stake**:
-What is left of a component's stake after its originator stake, its parts, its tasks and its purchases. Held by its originator, and what investors buy.
+What is left of a component's stake after its originator stake, its parts, its tasks and what is opened to investors. Held by its originator.
 _Avoid_: Float, unallocated
 
 **Offering**:
-A component opened to investors by the originator holding it, at the share value or at their own price per 1% of the company. Accepted by the authority above them; investors choose whether to buy.
+A component opened to investors: how much of its stake the originator holding it puts up. Accepted by the authority above them; the system sets the price, and investors choose whether to buy.
 _Avoid_: Listing, share issue, round
 
 **Purchase**:
-An investor buying from a component open to investors: a third of its free stake at that moment, so the stake never runs out. The price goes into the component's budget, and sets the share value.
-_Avoid_: Trade, subscription, tranche (alone)
+An investor buying part of what is open on a component, at the system's price. The money goes into the component's budget, and the price becomes the company's value.
+_Avoid_: Trade, subscription
+
+**Demand multiplier**:
+A component's own factor on the company's value while it is open to investors: 1 when opened, falling each day no one buys, stepping up after each purchase.
+_Avoid_: Premium, discount, price factor
 
 **Sale**:
-An owner selling what they own outright — a direct holding, or earned or bought stakes — to anyone, at the price they ask. Held stakes are sold by opening the part to investors instead.
+An owner selling what they own outright — a direct holding, or earned or bought stakes — to anyone, at the company's value. Held stakes are sold by opening the part to investors instead.
 _Avoid_: Listing, trade
 
 **Buy-back**:
-The company buying a stake for sale that no one else would buy, at the share value, paid from the company's budget if it can.
+The company buying a stake for sale that no one else would buy, at the company's value, paid from the company's budget if it can.
 _Avoid_: Redemption
 
-**Share value**:
-The one global value of a company's shares, implied for now by its latest sale (a purchase, or a sale between parties): the price ÷ the share of the company sold. It prices every holding and stake, and asking prices default to it; none until the first sale.
-_Avoid_: Valuation (no one records it), market cap
+**Estimate**:
+The system's value for a company before anything is sold: from the money put in and the revenue earned. No party names it.
+_Avoid_: Valuation
+
+**Value**:
+What a company is worth: its estimate until the first sale, then what its latest sale implies (the price ÷ the share of the company sold). It prices every holding and stake.
+_Avoid_: Valuation (no one records it), share price, market cap
 
 ## Portfolio structure
 

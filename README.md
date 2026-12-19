@@ -5,12 +5,13 @@ A company's owner allocates a **stake** (a percentage of the company) to a
 portfolio; its originator splits that stake over the portfolio's parts and
 their tasks, and hands parts to other originators. Completing a task earns
 its stake (unless it was done in a paid position), and every stake is worth
-more as the company's value grows. Originators may **open** a part's free stake
-to investors — each buyer takes a third of what is still free, so it never
-runs out — and owners may **sell** what they own to anyone. Shares have one
-global **share value**, set by the latest sale; sellers sell at it by
-default, or ask more or less. If no one buys, the
-company buys the stake back at its value, when its budget can pay.
+more as the company's value grows. No one names a price: the system **estimates**
+a company's value at the start, and from then on every purchase is the
+ground truth for it. Originators **open** part of a component's stake to
+investors, and it sells at the company's value × that component's
+**demand multiplier** — falling each day no one buys, rising when they do.
+Owners may **sell** what they own to anyone at the company's value; if no
+one buys, the company buys it back when its budget can pay.
 People can also **invest** money, time or assets on agreed terms, or **work**
 in salaried positions. Money moves through one **ledger** per company.
 
@@ -30,7 +31,8 @@ one demo company and portfolio, and the screens cover ownership and the
 whole submission loop:
 
 - **Home** — the companies; start one (you own all of it).
-- **Company** — its value (implied by the latest sale), who owns what
+- **Company** — its value (estimated, or set by the latest sale), the parts
+  open to investors with their demand multipliers, who owns what
   (direct, held as originator, earned, bought) and what it is worth;
   stakes for sale (sell yours, buy someone's, or sell to the company when
   no one buys) and past sales; the company's own budget (levies in, grants
@@ -38,8 +40,9 @@ whole submission loop:
   part of their holding to it, and becomes its originator.
 - **Portfolio → Structure** — the component tree with each part's stake,
   and for the selected component its stake and worth, its originator
-  (apply to originate it), who owns its stake, investors (buy the next
-  third of its free stake, or open it to investors as its originator),
+  (apply to originate it), who owns its stake, investors (what is open,
+  its demand multiplier and price; buy some, or open part of the stake as
+  its originator), the multiplier also shown on the part in the tree,
   positions (apply), tasks (each with a stake: anyone takes an open one and
   moves it on; the authority above the one who did it confirms it done, and
   its stake is earned — unless they did it in a paid position), investments,
@@ -68,8 +71,9 @@ bodies plugs a mechanism in (see `docs/adr/`):
 |---|---|
 | `authorityOf(componentId)` → party id | the originator holding the component: its own, else the nearest above |
 | `approverOf(componentId, submitterId)` → party id | the first originator up the tree — the component's own, then each own originator above — who isn't the submitter; the originator at the top accepts their own (ADR 0005) |
-| `shareValue(companyId)` → rand \| null | what the latest sale implies; none before the first (a better price mechanism replaces it — see "Share value" below) |
-| `trancheOf(free)` → percent | a third of a component's free stake: what one purchase takes |
+| `estimateValue(companyId)` → { value, … } | before any sale: money put in at risk + 3 × the last 12 months' revenue, at least R100,000 (see "Estimating a company's value") |
+| `shareValue(companyId)` → rand | the latest sale's implied value, else the estimate |
+| `demandMultiplier(componentId, at)` → number | 1 when opened, 1.1 after a purchase, × 0.99 per day without one, never below 0.25 |
 | `combineScores(scores)` → number \| null | the sum of the individual values |
 | `levyRate(companyId)` → fraction | 0.15 of every revenue, to the company's budget |
 
@@ -150,8 +154,8 @@ up to more than 100%.
 Of every component's stake, `ORIGINATOR_STAKE` (2%) is reserved for
 breaking it down — like a task that no one else can take — and can't be
 given out. The other 98% is shared by its child components, its tasks and
-its purchases; what is left is its **free** stake, which an originator
-can open to investors.
+what its originator has **opened** to investors (an offering reserves it,
+bought or not); what is left is its **free** stake.
 
 Who owns a stake, worked out on read (only accepted rows count):
 
@@ -163,14 +167,16 @@ Who owns a stake, worked out on read (only accepted rows count):
   unless they held a paid position on that component when it was
   completed: paid work earns no stake, and it stays with the holder;
 - a **purchase**'s stake belongs to its buyer (**bought**);
-- everything else — open tasks and the free stake — belongs to the **originator holding** it: its own originator if it
+- everything else — open tasks, what is opened but not bought, and the
+  free stake — belongs to the **originator holding** it: its own originator if it
   has one, else the nearest originator above (**held**).
 
 So the portfolio's originator owns all of it at first; accepting someone
 else as originator of a part hands that part's stake over; completing tasks
 and purchases turn held stakes into earned and bought ones. Their
-**worth** is the percentage × the company's **value**, which is implied by
-the latest sale: its price ÷ its share of the company.
+**worth** is the percentage × the company's **value**: estimated until the
+first sale, then implied by the latest sale (its price ÷ its share of the
+company).
 
 Then **sales** move what is owned outright between parties: a direct
 holding sold stays direct (the buyer becomes an owner), an earned or
@@ -289,41 +295,78 @@ origination (by `accepted_at`); without one, the nearest originator above
 
 ### `offerings`
 
-A component opened to investors: its free stake is for sale, at the share
-value or at the originator's own price. Only the originator holding the
-component may open it (it is their held stake that is sold); the approver
-above them accepts. One accepted offering per component at a time — a new
-price is a change to it (`replaces_id`).
+A component opened to investors: how much of its stake the originator
+holding it puts up. The system sets the price (see "Pricing"). Only that
+originator may open it (it is their held stake that is sold); the approver
+above them accepts. One accepted offering per component at a time —
+opening more is a change to it (`replaces_id`), never below what is
+already bought.
 
 | Field | Type | Notes |
 |---|---|---|
 | `id` | integer | PK |
 | `component_id` | integer | → `components.id` |
-| `price` | number \| null | rand per 1% of the company; null = at the share value (required while there is none) |
+| `stake` | number | percent of the component's stake opened in all (bought and not); reserved like a child's or a task's |
 | `terms` | text | in words |
 | `created_at` | text | |
-| + submission fields | | `submitted_by` must be the originator holding the component |
+| + submission fields | | `submitted_by` must be the originator holding the component; `accepted_at` starts its demand clock |
 
 ### `purchases`
 
-An investor buying from a component open to them. Each purchase takes a
-third (`trancheOf`) of the component's free stake at that moment, so the
-first buyer of a 28% free stake gets 9.33%, the next a third of the 18.67%
-left, and the stake never runs out. Not a submission: buying is the
-investor's choice. The price goes into the component's budget (a
-`purchase` transfer), the stake becomes the buyer's (**bought**), and the
-price sets the share value.
+An investor buying part of what is open on a component, at the system's
+price then. Not a submission: buying is the investor's choice. The price
+goes into the component's budget (a `purchase` transfer), the stake
+becomes the buyer's (**bought**), the price becomes the company's value,
+and the component's multiplier steps up.
 
 | Field | Type | Notes |
 |---|---|---|
 | `id` | integer | PK |
 | `component_id` | integer | → `components.id` |
-| `offering_id` | integer | → `offerings.id`; the price it was bought at |
+| `offering_id` | integer | → `offerings.id` |
 | `party_id` | integer | → `parties.id`; the buyer, not the originator holding the component |
-| `stake` | number | percent of the component's stake: a third of what was free |
+| `stake` | number | percent of the component's stake; at most what is open |
 | `percent` | number | of the company, at the time |
-| `price` | number | rand paid: the offering's price per 1% × `percent` |
-| `created_at` | text | orders sales: the latest sets the value |
+| `multiplier` | number | the component's demand multiplier at the time |
+| `value_before` | number | rand: the company's value at the time |
+| `price` | number | rand paid: `value_before` × `multiplier` × `percent` ÷ 100 |
+| `created_at` | text | orders sales: the latest sets the value; restarts the demand clock |
+
+### Pricing
+
+1. **Estimate** — before any sale, `estimateValue`: see "Estimating a
+   company's value" below.
+2. **Ground truth** — every purchase or sale sets the company's value to
+   what it implies: price × 100 ÷ its percent of the company.
+3. **Demand multiplier** per component open to investors: 1 when opened;
+   × 0.99 for each day no one buys (never below 0.25); after a purchase,
+   1.1 against the new value. Its price per 1% of the company = value ÷
+   100 × multiplier. Shown on the part in the tree, in its Investors
+   section, and on the company page.
+4. **Sales between owners and buy-backs** go at the company value (no
+   multiplier): they aren't tied to one component.
+
+So a part nobody wants gets cheaper every day until someone buys — and
+that purchase lowers the company's value; a part in demand costs 10% more
+after each purchase, and each purchase raises the value.
+
+### Estimating a company's value
+
+What `estimateValue` does now, and where it could go (pick one, or blend
+them, behind the same function):
+
+- **Now — cost plus income**: the money put in at risk (accepted money
+  investments) + 3 × the last 12 months' revenue, at least R100,000.
+  Simple and from the ledger alone, but blind to work done.
+- **Work done**: add the value of completed work — hours or tasks priced
+  at the pay rates of the platform's positions — so a company built with
+  time, not money, isn't worth only the floor.
+- **Income**: discounted future earnings from revenue growth in the
+  ledger; better once there are a few months of revenue.
+- **Comparables**: the value per rand of revenue (or per completed task)
+  of other companies on the platform once they have sales.
+- **Score-weighted**: weight the work by its submissions' scores, so
+  well-rated breakdowns count for more.
 
 ### `positions`
 
@@ -404,12 +447,12 @@ component's budget.
 
 ### `sales`
 
-An owner putting what they own outright up for sale, at an asking price,
-to anyone. Not a submission: it is their own to sell. A buyer takes all of
-it at the asking price (no ledger line: the money passes between them,
-outside the company), and that price sets the company's value. If no one
-buys, the seller may sell it to the company instead, at the company's
-current value, if the company's budget can pay: a `buyback` transfer.
+An owner putting what they own outright up for sale, to anyone. Not a
+submission: it is their own to sell. No one names a price: a buyer takes
+all of it at the company's value then (no ledger line: the money passes
+between them, outside the company). If no one buys, the seller may sell it
+to the company instead, at the same value, whenever the company's budget
+can pay: a `buyback` transfer.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -418,10 +461,9 @@ current value, if the company's budget can pay: a `buyback` transfer.
 | `seller_id` | integer | → `parties.id` |
 | `kind` | text | what is sold: `direct` \| `earned` \| `bought` (never more than the seller owns of it, less their other open sales) |
 | `percent` | number | of the company |
-| `price` | number | rand, asked for all of it |
 | `status` | text | `open` \| `sold` \| `bought_back` \| `withdrawn` |
 | `buyer_id` | integer \| null | → `parties.id`; set when `sold`, never the seller |
-| `paid` | number \| null | rand: `price` when sold, the value-based amount when bought back |
+| `paid` | number \| null | rand: the company's value × `percent` ÷ 100 when sold or bought back |
 | `closed_at` | text \| null | when sold, bought back or withdrawn |
 | `created_at` | text | |
 
@@ -479,10 +521,10 @@ mechanism can recombine them later. Scores are anonymous to other parties:
 - **Budget** of a component (or of the company) = the sum of its ledger:
   transfers into it less transfers out of it. Pay isn't in the ledger yet:
   the screens show **pay / month** (weekly pay × 52 / 12) beside it.
-- **Share value** of a company (`shareValue`) = the latest sale's price ×
-  100 ÷ its percent of the company — a purchase or a `sold` sale (a
-  buy-back pays the value, so sets none); none until the first sale.
-  Asking prices default to it.
+- **Value** of a company (`shareValue`) = the latest sale's price × 100 ÷
+  its percent of the company — a purchase or a `sold` sale (a buy-back
+  pays the value, so sets none); before the first sale, the estimate.
+- **Demand multiplier** of a component open to investors — see "Pricing".
 - **Originator** of a component = its latest accepted origination's party,
   else the nearest above.
 - **Ownership** of a company per party = direct + held + earned + bought
@@ -492,26 +534,6 @@ mechanism can recombine them later. Scores are anonymous to other parties:
   holdings bought, less allocations and direct holdings sold. Owners
   allocate to portfolios and grant from the company budget; they are not
   in the approver chain.
-
-### Share value — proposed mechanism
-
-Not built; `shareValue` is where it plugs in. One global reference price
-per company, with sellers free to ask around it:
-
-1. **Reference price** = the rand-weighted average price per 1% over the
-   trades of a trailing window (say 90 days): each trade counts by its
-   amount, so a tiny trade at a silly price barely moves it (edge case 1).
-   Before any trade, an estimate stands in (a formula from revenue, or the
-   originators' first prices).
-2. **Asks** default to the reference; a seller may ask within a band
-   (say ±25%) — or freely, if sellers are to be in control.
-3. **Bids**: buyers may post what they would pay. A bid at or above an ask
-   trades. Open bids above the reference and asks that sell fast show
-   demand; the reference follows the trades.
-4. **Decay**: an ask that sits unsold steps down toward the reference (and
-   below it, slowly), so prices fall when demand is low.
-5. **Floor**: the company's buy-back at the reference, while its budget
-   can pay, limits how far a stake can fall.
 
 Not modelled yet, by decision: actual payouts (the ledger records money,
 it doesn't move it), pay settlement per period through the ledger, how
@@ -524,11 +546,11 @@ later replace the originators' authority.
 `ui/demo.js` writes every model from one example — Thandi owns Nkosi
 Robotics, allocates 10% to the "Medium duty robotics product range" and
 splits it; Pieter originates the prototype project, Sipho has earned one
-task's stake, Lerato's firmware was done in her paid position, Karoo bought
-a third of MD‑1's free stake at R35,000 per 1% (setting the value at
-R3.5M), MD‑Arm is open at the share value, Pieter asks to open the
-prototype a little below it, Sipho has put his
-earned stake up for sale (the company can't buy it back yet), and the
+task's stake, Lerato's firmware was done in her paid position, 30% of MD‑1
+and 20% of MD‑Arm are open to investors, Karoo bought 10% of MD‑1 two days
+after it opened (the estimate R498,000 × demand 0.98 — the first ground
+truth, R488,090), Pieter asks to open 15% of the prototype, Sipho has put
+his earned stake up for sale, and the
 ledger holds
 investments, a grant, a service payment, an expense and a revenue with its
 levy — reseeding whenever `DEMO_VERSION` changes

@@ -16,7 +16,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 9;
+var DEMO_VERSION = 10;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -43,14 +43,14 @@ function demoCombinedScore(model, id) {
 function demoRows(model, rows, extra) {
     return rows.map(function (r) {
         var row = {};
-        Object.keys(r).forEach(function (k) { if (k !== "sub" && k !== "by") row[k] = r[k]; });
+        Object.keys(r).forEach(function (k) { if (k !== "sub" && k !== "by" && k !== "at") row[k] = r[k]; });
         Object.keys(extra || {}).forEach(function (k) { if (!(k in row)) row[k] = extra[k]; });
         var status = r.sub[1] || "accepted";
         row.submitted_by = r.sub[0];
         row.replaces_id = r.sub[2] || null;
         row.score = demoCombinedScore(model, r.id);
         row.status = status;
-        row.accepted_at = status === "submitted" ? null : "2026-11-03T10:00:00Z";
+        row.accepted_at = status === "submitted" ? null : (r.at || "2026-11-03T10:00:00Z");
         row.accepted_by = status === "submitted" ? null : (r.by || 1);
         return row;
     });
@@ -162,25 +162,27 @@ var DEMO_HOLDINGS = [
 /* Only originators price stakes, by offering part of one. Karoo
    bought 20% of the MD‑1's stake (0.6% of the company) for R21,000 —
    which values the company at R3.5m. The arm's offering is still open. */
-/* MD-1 opened to investors at the originator's price (R35,000 per 1%
-   of the company, which set the share value at R3.5M when Karoo
-   bought); MD-Arm at the share value; Pieter asks to open the
-   prototype a little below it. */
+/* Opened to investors: 30% of MD-1's stake (on 2026-12-08) and 20% of
+   MD-Arm's (2026-12-01); Pieter asks to open 15% of the prototype. The
+   system prices them. */
 var DEMO_OFFERINGS = [
-    { id: 1, component_id: 2, price: 35000, terms: "Ownership only; no say in the product.", sub: [1], by: 1 },
-    { id: 2, component_id: 3, price: null, terms: "Ownership only.", sub: [1], by: 1 },
-    { id: 3, component_id: 5, price: 30000, terms: "For tooling.", sub: [2, "submitted"] }
+    { id: 1, component_id: 2, stake: 30, terms: "Ownership only; no say in the product.", sub: [1], by: 1, at: "2026-12-08T09:00:00Z" },
+    { id: 2, component_id: 3, stake: 20, terms: "Ownership only.", sub: [1], by: 1, at: "2026-12-01T09:00:00Z" },
+    { id: 3, component_id: 5, stake: 15, terms: "For tooling.", sub: [2, "submitted"] }
 ];
 
-/* Karoo bought a third of MD-1's free stake (98% then: nothing else takes part of it yet). */
+/* Karoo bought 10% of MD-1's stake (0.3% of the company) two days after
+   it opened: the estimate (R498,000) × demand 0.98 — the first ground
+   truth for the company's value. */
 var DEMO_PURCHASES = [
-    { id: 1, component_id: 2, offering_id: 1, party_id: 5, stake: 32.666667, percent: 0.98, price: 34300, created_at: "2026-12-10T12:00:00Z" }
+    { id: 1, component_id: 2, offering_id: 1, party_id: 5, stake: 10, percent: 0.3, multiplier: 0.9801, value_before: 498000,
+      price: 1464.27, created_at: "2026-12-10T12:00:00Z" }
 ];
 
 /* Sipho puts his earned stake up for sale; no one has bought it yet,
-   and the company's budget can't buy it back yet. */
+   so he may sell it to the company (its budget can pay). */
 var DEMO_SALES = [
-    { id: 1, company_id: 1, seller_id: 4, kind: "earned", percent: 0.048, price: 2000, status: "open",
+    { id: 1, company_id: 1, seller_id: 4, kind: "earned", percent: 0.048, status: "open",
       buyer_id: null, paid: null, closed_at: null, created_at: "2026-12-14T09:00:00Z" }
 ];
 
@@ -196,7 +198,7 @@ var DEMO_TRANSFERS = [
     ["expense", 8500, 5, null, null, "2026-11-25", "Motors and drivers", null],
     ["revenue", 12000, null, 7, null, "2026-12-05", "Pilot site survey", null],
     ["levy", 1800, 7, null, null, "2026-12-05", "15% of Pilot site survey", ["transfers", 8]],
-    ["purchase", 34300, null, 2, 5, "2026-12-10", "32.67% of MD‑1 Mobile Base", ["purchases", 1]]
+    ["purchase", 1464.27, null, 2, 5, "2026-12-10", "10% of MD‑1 Mobile Base", ["purchases", 1]]
 ];
 
 function seedDemo() {

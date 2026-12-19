@@ -1,5 +1,7 @@
 # Investors buy thirds of the free stake, at one share value; the top originator stays in control
 
+_Its pricing (originators' prices, thirds of the free stake) is superseded by ADR 0006._
+
 **Thirds of the free stake.** A component's stake is its 2% originator stake, its parts,
 its tasks, and what is left: its free stake, held by its originator. The originator opens
 the component to investors (an offering, accepted from above), and each purchase takes a

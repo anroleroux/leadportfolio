@@ -3,7 +3,7 @@
    Ownership is worked out from the holdings and the stake tree (see
    ownershipOf): direct holding, stakes held as originator, earned by
    completing tasks and bought from parts or owners — all in percent of the
-   company. The share value is the one the latest sale implies. */
+   company. The value is estimated until the first sale, then set by the latest one. */
 
 function companyTemplate(state) {
     if (!state.id) return "";
@@ -31,7 +31,7 @@ function companyTemplate(state) {
                '<p class="phead__summary">' + esc(co.summary) + '</p>' +
            '</header>' +
            '<dl class="facts">' +
-               '<div><dt>Value</dt><dd>' + (sale ? esc(money(Math.round(sale.value))) : "—") + '</dd></div>' +
+               '<div><dt>' + (sale ? 'Value' : 'Estimated value') + '</dt><dd>' + esc(money(Math.round(shareValue(co.id)))) + '</dd></div>' +
                '<div><dt>Company budget</dt><dd>' + esc(money(budgetOf(co.id, null))) + '</dd></div>' +
                '<div><dt>In portfolios</dt><dd>' + esc(pct(roots.filter(isAccepted).reduce(function (s, r) { return s + r.stake; }, 0))) + '</dd></div>' +
                '<div><dt>Owners</dt><dd>' + rows.filter(function (r) { return r.party !== "company"; }).length + '</dd></div>' +
@@ -40,7 +40,8 @@ function companyTemplate(state) {
                ? 'Valued by the latest sale: on ' + esc(sale.at.slice(0, 10)) + ' ' + esc(partyName(sale.buyer)) +
                  ' bought ' + esc(pct(sale.percent)) + ' of the company (' + esc(sale.what) + ', from ' + esc(partyName(sale.seller)) +
                  ') for ' + esc(money(sale.price)) + '.'
-               : 'Not valued yet: the company has a value once someone buys a stake an originator offered or an owner sells.') + '</p>' +
+               : estimateNote(co.id)) + '</p>' +
+           openTable(co.id) +
 
            '<section class="block">' +
                '<div class="block__head"><h3>Ownership</h3>' +
@@ -97,6 +98,41 @@ function companyTemplate(state) {
                      '<p class="empty__text">An owner starts one by allocating part of their holding to it.</p></div>');
 }
 
+/* How the system estimated the value, before any sale. */
+function estimateNote(companyId) {
+    var e = estimateValue(companyId);
+    return 'Estimated, until the first sale sets it: ' + esc(money(e.invested)) + ' put in at risk + ' + esc(money(e.revenue)) +
+           ' revenue over the last 12 months × ' + REVENUE_MULTIPLE + (e.floored ? ', raised to the ' + esc(money(ESTIMATE_FLOOR)) + ' minimum' : '') + '.';
+}
+
+/* The parts open to investors, each with its demand multiplier. */
+function openTable(companyId) {
+    var open = [];
+    portfolios(companyId).filter(isAccepted).forEach(function (r) {
+        [r].concat(descendantsOf(r.id).filter(isAccepted)).forEach(function (c) {
+            if (offeringOf(c.id) && openStake(c.id) > 0) open.push(c);
+        });
+    });
+    if (!open.length) return '';
+    return '<section class="block">' +
+               '<div class="block__head"><h3>Open to investors <span class="count">' + open.length + '</span></h3></div>' +
+               '<table class="table">' +
+                   '<thead><tr><th>Part</th><th>Open</th><th>Demand</th><th>Per 1% of the company</th></tr></thead>' +
+                   '<tbody>' + open.map(function (c) {
+                       var root = rootOf(c.id);
+                       return '<tr><td><a ' + linkAttrs("p/" + root.slug + (c.id === root.id ? "" : "/" + c.slug),
+                                  "openPortfolio(" + root.id + ", " + c.id + ", 'structure')") + '>' + esc(c.name) + '</a></td>' +
+                              '<td>' + esc(pct(companyStake(c.id) * openStake(c.id) / 100)) + '</td>' +
+                              '<td><span class="demand">×' + esc(multiplierText(demandMultiplier(c.id))) + '</span></td>' +
+                              '<td>' + esc(money(Math.round(pricePerPercent(c.id)))) + '</td></tr>';
+                   }).join("") + '</tbody>' +
+               '</table>' +
+               '<p class="block__note">Each part sells at the company value × its demand multiplier: 1 when opened, down ' +
+                   Math.round((1 - DEMAND_DECAY) * 100) + '% a day while no one buys, and ×' + DEMAND_STEP + ' of the new value after a purchase. ' +
+                   'Every purchase sets the company value.</p>' +
+           '</section>';
+}
+
 /* A stake for sale: buy it, or — for its seller — withdraw it or
    sell it to the company. */
 function saleRow(sa, me) {
@@ -104,9 +140,9 @@ function saleRow(sa, me) {
     return '<li class="row"><div class="row__main">' +
                '<p class="row__title">' + esc(pct(sa.percent)) + ' of the company from ' + esc(partyName(sa.seller_id)) + '</p>' +
                '<p class="row__meta">' + esc(SALE_KINDS[sa.kind]) + ' · listed ' + esc(sa.created_at.slice(0, 10)) +
-                   ' · implies ' + esc(money(Math.round(sa.price * 100 / sa.percent))) + ' for the company' +
+                   ' · at the company value' +
                    (mine ? ' · ' + (blocker ? esc(blocker) : 'the company would pay ' + esc(money(back))) : '') + '</p>' +
-           '</div><div class="row__side"><span class="figure">' + esc(money(sa.price)) + '</span>' +
+           '</div><div class="row__side"><span class="figure">' + esc(money(salePrice(sa))) + '</span>' +
                (mine ? '<button class="btn btn--small btn--ghost" type="button" onclick="withdrawSale(' + sa.id + ')">Withdraw</button>' +
                        '<button class="btn btn--small" type="button" onclick="sellToCompany(' + sa.id + ')"' + (blocker ? ' disabled' : '') +
                            '>Sell to the company</button>'

@@ -60,6 +60,8 @@ function treeNode(state, c, depth) {
                              "openPortfolio(" + state.rootId + ", " + c.id + ", 'structure')") + '>' +
                    '<span class="tree__kind">' + esc(KIND_LABELS[c.kind]) + '</span>' +
                    '<span class="tree__name">' + esc(c.name) + '</span>' +
+                   (offeringOf(c.id) && openStake(c.id) > 0 ? '<span class="tree__demand" title="Open to investors: demand multiplier">×' +
+                       esc(multiplierText(demandMultiplier(c.id))) + '</span>' : '') +
                    (isAccepted(c) ? '<span class="tree__stake">' + esc(pct(c.stake)) + '</span>'
                                   : '<span class="tree__score">' + (c.score === null ? '–' : esc(c.score)) + '</span>') +
                '</a>' +
@@ -261,15 +263,17 @@ function investmentRow(i) {
            '</li>';
 }
 
-/* Investors: the originator holding a component opens its free stake
-   with an offering (at the share value, or their own price); each
-   purchase takes a third of what is still free. */
+/* Investors: the originator holding a component opens part of its
+   stake to them; the system prices it — the company's value × the
+   component's demand multiplier — and investors buy what they want of
+   what is open. */
 function offeringSection(c, offerings) {
     var me = actingPartyId(), isHolder = originatorOf(c.id) === me;
     var open = offeringOf(c.id), pending = offerings.filter(isSubmitted), bought = rowsOn("purchases", c.id);
     if (!open && !pending.length && !bought.length && !isHolder) return "";
-    var free = stakeLeft(c.id), next = nextTranche(c.id), per = open ? offeringPrice(open) : null;
-    var value = shareValue(rootOf(c.id).company_id), canBuy = next && next.price !== null && !isHolder;
+    var free = stakeLeft(c.id), left = openStake(c.id), m = demandMultiplier(c.id);
+    var co = rootOf(c.id).company_id, per = pricePerPercent(c.id), canBuy = open && left > 0 && !isHolder;
+    var last = bought.slice().sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; })[0];
     return '<section class="block">' +
                '<div class="block__head"><h3>Investors</h3>' +
                    (isHolder && !open && !pending.length ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'offering\', componentId: ' +
@@ -278,44 +282,36 @@ function offeringSection(c, offerings) {
                (open || pending.length ? '<ul class="rows">' : '') +
                (open ? '<li class="row">' +
                    '<div class="row__main">' +
-                       '<p class="row__title">Open to investors <span class="row__sub">at ' +
-                           esc(open.price === null || open.price === undefined ? "the share value" : "the originator's price") + '</span></p>' +
-                       '<p class="row__meta">' + esc(pct(free)) + ' of this stake is free (' + esc(pct(companyStake(c.id) * free / 100)) + ' of the company)' +
-                           (next ? ' · the next buyer gets a third: ' + esc(pct(next.stake)) + ' (' + esc(pct(next.percent)) + ' of the company)' : '') +
-                           (per !== null ? ' · ' + esc(money(Math.round(per))) + ' per 1% of the company' +
-                               (value !== null && open.price !== null && open.price !== undefined
-                                   ? ' (' + esc(premium(per * 100, value)) + ' the share value)' : '') : ' · no share value yet: the originator sets a price') + '</p>' +
+                       '<p class="row__title">' + esc(pct(left)) + ' of this stake open <span class="row__sub">(' +
+                           esc(pct(companyStake(c.id) * left / 100)) + ' of the company) of ' + esc(pct(open.stake)) + ' opened</span></p>' +
+                       '<p class="row__meta"><span class="demand">Demand ×' + esc(multiplierText(m)) + '</span> · ' +
+                           esc(money(Math.round(per))) + ' per 1% of the company — its value ' + esc(money(Math.round(shareValue(co)))) + ' × ' +
+                           esc(multiplierText(m)) + ' · ' + esc(last ? "last bought " + last.created_at.slice(0, 10) : "opened " + openedAt(c.id).slice(0, 10)) +
+                           ', falls ' + Math.round((1 - DEMAND_DECAY) * 100) + '% a day until someone buys</p>' +
                        (open.terms ? '<p class="row__text">' + esc(open.terms) + '</p>' : '') +
                    '</div>' +
                    '<div class="row__side">' +
-                       (next && next.price !== null ? '<span class="figure">' + esc(money(next.price)) + '</span>' : '') +
                        (canBuy ? '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'purchase\', componentId: ' + c.id + ' })">Buy</button>' : '') +
                        (isHolder ? '<button class="btn btn--small btn--ghost" type="button" onclick="openSubmit({ kind: \'offering\', componentId: ' + c.id +
-                           ', replacesId: ' + open.id + ' })">Change the price</button>' : '') +
+                           ', replacesId: ' + open.id + ' })">Open more</button>' : '') +
                    '</div></li>' : '') +
                pending.map(function (o) {
                    return '<li class="row is-submitted"><div class="row__main"><p class="row__title">' +
-                              esc(open ? "Price change" : "Open to investors") + ' ' + statusTag(o) + '</p>' +
-                              '<p class="row__meta">' + esc(o.price === null || o.price === undefined ? "At the share value" : money(o.price) + " per 1% of the company") +
-                              ' · by ' + esc(partyName(o.submitted_by)) + ' · accepted by ' + esc(partyName(approverOfSubmission("offerings", o))) + '</p></div></li>';
+                              esc(open ? "Open " + pct(o.stake) + " in all" : "Open " + pct(o.stake) + " to investors") + ' ' + statusTag(o) + '</p>' +
+                              '<p class="row__meta">by ' + esc(partyName(o.submitted_by)) + ' · accepted by ' +
+                              esc(partyName(approverOfSubmission("offerings", o))) + '</p></div></li>';
                }).join("") +
                (open || pending.length ? '</ul>' : '') +
                (bought.length ? '<ul class="rows rows--past">' + bought.slice().reverse().map(function (pu) {
                    return '<li class="row"><div class="row__main"><p class="row__title">' + esc(partyName(pu.party_id)) + ' bought ' + esc(pct(pu.stake)) +
-                              ' <span class="row__sub">(' + esc(pct(pu.percent)) + ' of the company)</span></p>' +
-                              '<p class="row__meta">' + esc(pu.created_at.slice(0, 10)) + ' · values the company at ' +
+                              ' <span class="row__sub">(' + esc(pct(pu.percent)) + ' of the company) at ×' + esc(multiplierText(pu.multiplier)) + '</span></p>' +
+                              '<p class="row__meta">' + esc(pu.created_at.slice(0, 10)) + ' · set the company value at ' +
                               esc(money(Math.round(pu.price * 100 / pu.percent))) + '</p></div>' +
                               '<div class="row__side"><span class="figure">' + esc(money(pu.price)) + '</span></div></li>';
                }).join("") + '</ul>' : '') +
-               (!open && !pending.length ? '<p class="block__empty">Not open to investors. As its originator you can open its free stake (' +
-                   esc(pct(free)) + ') to them.</p>' : '') +
+               (!open && !pending.length ? '<p class="block__empty">Not open to investors. As its originator you can open part of its free stake (' +
+                   esc(pct(free)) + ') to them; the system sets the price.</p>' : '') +
            '</section>';
-}
-
-/* "20% above" / "10% below" / "at" — a price against the share value. */
-function premium(price, value) {
-    var d = Math.round((price / value - 1) * 100);
-    return d === 0 ? "at" : Math.abs(d) + "% " + (d > 0 ? "above" : "below");
 }
 
 /* The component's budget: its lines in the company ledger. The

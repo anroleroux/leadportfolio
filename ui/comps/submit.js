@@ -54,22 +54,21 @@ function submitContext(state, was) {
     if (state.kind === "party") return "Adds a party and switches to acting as them.";
     if (state.kind === "company") return who + " will own all of it.";
     if (state.kind === "purchase") {
-        var oc2 = componentById(state.componentId), nx = nextTranche(oc2.id);
-        return "As " + who + ", buy a third of " + oc2.name + "'s free stake: " + pct(nx.stake) + " of it, " + pct(nx.percent) +
-               " of the company, for " + money(nx.price) + ". The money goes to " + oc2.name + "'s budget, and the price sets the share value.";
+        var oc2 = componentById(state.componentId);
+        return "As " + who + ", buy part of what is open of " + oc2.name + "'s stake, at " + money(Math.round(pricePerPercent(oc2.id))) +
+               " per 1% of the company (its value × demand " + multiplierText(demandMultiplier(oc2.id)) + "). The money goes to " + oc2.name +
+               "'s budget, and the price becomes the company's value.";
     }
     if (state.kind === "sale") {
-        var v = companyValue(state.companyId);
-        return "As " + who + ", put what you own of " + companyById(state.companyId).name + " up for sale at your price; anyone may buy it. " +
-               "If no one does, you can sell it to the company at its current value" + (v === null ? "" : " (" + money(Math.round(v)) + " for 100%)") +
-               ", if its budget can pay.";
+        return "As " + who + ", put what you own of " + companyById(state.companyId).name + " up for sale; anyone may buy it at the company's " +
+               "value (" + money(Math.round(shareValue(state.companyId))) + " for 100%), whatever it is then. If no one does, you can sell it " +
+               "to the company at that value whenever its budget can pay.";
     }
     if (state.kind === "offering") {
         var fc = componentById(state.componentId);
-        var sv = shareValue(rootOf(fc.id).company_id);
-        return "As its originator, open " + fc.name + "'s free stake (" + pct(stakeLeft(fc.id)) + " of it) to investors. Each buyer takes a " +
-               "third of what is still free, at the share value" + (sv === null ? " (none yet: set a price)" : " (" + money(Math.round(sv / 100)) + " per 1%)") +
-               " or at your price. " + partyName(approverOf(fc.id, actingPartyId())) + " accepts.";
+        return "As its originator, open part of " + fc.name + "'s free stake to investors. You choose how much; the system sets the price: " +
+               "the company's value × a demand multiplier that starts at 1, falls while no one buys and rises when they do. " +
+               partyName(approverOf(fc.id, actingPartyId())) + " accepts.";
     }
     if (state.kind === "revenue" || state.kind === "expense" || state.kind === "service") {
         return "From " + componentById(state.componentId).name + "'s budget (" +
@@ -128,27 +127,26 @@ function submitFields(kind, was, state) {
         return field("Name", input("name", "", "required maxlength=\"120\" autofocus")) +
                field("Summary", textarea("summary", ""));
     }
-    if (kind === "origination" || kind === "purchase") return "";
+    if (kind === "origination") return "";
+    if (kind === "purchase") {
+        var open = openStake(state.componentId);
+        return field("Stake (% of " + componentById(state.componentId).name + "'s stake)",
+                     input("stake", Math.min(open, 10), "required type=\"number\" min=\"0.0001\" max=\"" + open + "\" step=\"any\" autofocus"),
+                     pct(open) + " is open. 1% of this stake is " + pct(companyStake(state.componentId) / 100) + " of the company, " +
+                     money(Math.round(pricePerPercent(state.componentId) * companyStake(state.componentId) / 100 * 100) / 100) + " now.");
+    }
     if (kind === "sale") {
         var me = actingPartyId(), kinds = {}, first = null;
         Object.keys(SALE_KINDS).forEach(function (k) {
             var left = sellable(state.companyId, me, k);
             if (left > 0) { kinds[k] = SALE_KINDS[k] + " — " + pct(left) + " to sell"; first = first || k; }
         });
-        return field("What", select("kind", kinds, first), "Held stakes are sold through offerings on their part.") +
-               '<div class="field-row">' +
-                   field("Percent of the company", input("percent", "", "required type=\"number\" min=\"0.0001\" step=\"any\" autofocus")) +
-                   field("Asking price (R)", input("price", "", "type=\"number\" min=\"1\" step=\"any\""),
-                         shareValue(state.companyId) === null ? "For all of it; required while there is no share value. If it sells, it sets the value."
-                         : "For all of it. Leave empty to ask the share value (" + money(Math.round(shareValue(state.companyId) / 100)) + " per 1%); if it sells, it sets the value.") +
-               '</div>';
+        return field("What", select("kind", kinds, first), "Held stakes are sold by opening the part to investors.") +
+               field("Percent of the company", input("percent", "", "required type=\"number\" min=\"0.0001\" step=\"any\" autofocus"),
+                     money(Math.round(shareValue(state.companyId) / 100)) + " per 1% at today's value.");
     }
     if (kind === "offering") {
-        var sv2 = shareValue(rootOf(state.componentId).company_id);
-        return field("Price per 1% of the company (R)", input("price", was.price === null || was.price === undefined ? "" : was.price,
-                         "type=\"number\" min=\"1\" step=\"any\"" + (sv2 === null ? " required" : "")),
-                     sv2 === null ? "There is no share value yet: your price sets the first one."
-                                  : "Leave empty to sell at the share value (" + money(Math.round(sv2 / 100)) + " per 1%); ask more when demand is high, less when it is low.") +
+        return stakeField(was.id ? currentId("components", was.component_id) : state.componentId, "offerings", was) +
                field("Terms", textarea("terms", was.terms));
     }
     if (kind === "revenue" || kind === "expense" || kind === "service" || kind === "grant") {
@@ -299,13 +297,12 @@ function sendSubmit(event) {
     }
     if (kind === "sale") {
         closeSubmit();
-        var sv3 = shareValue(submit.companyId), pc = Number(get("percent"));
-        listSale(submit.companyId, get("kind"), pc, get("price") ? Number(get("price")) : sv3 === null ? 0 : Math.round(sv3 * pc) / 100);
+        listSale(submit.companyId, get("kind"), Number(get("percent")));
         return false;
     }
     if (kind === "purchase") {
         closeSubmit();
-        buyTranche(submit.componentId);
+        buyStake(submit.componentId, Number(get("stake")));
         return false;
     }
     if (kind === "revenue" || kind === "expense" || kind === "service" || kind === "grant") {
@@ -334,7 +331,7 @@ function sendSubmit(event) {
     } else if (kind === "origination") {
         fields = { component_id: submit.componentId, party_id: me };
     } else if (kind === "offering") {
-        fields = { component_id: was ? was.component_id : submit.componentId, price: numberOrNull(get("price")), terms: get("terms") };
+        fields = { component_id: was ? was.component_id : submit.componentId, stake: Number(get("stake")), terms: get("terms") };
     } else if (kind === "appointment") {
         fields = { position_id: submit.positionId, party_id: me, starts_on: get("starts_on"), ends_on: null };
     } else if (kind === "task") {

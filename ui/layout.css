@@ -184,6 +184,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--amber); outline
 .tree__stake {
     grid-column: 2; grid-row: 1 / span 2; align-self: center; font-family: var(--mono); font-size: 11px; color: var(--muted);
 }
+.tree__demand { grid-column: 1; justify-self: start; margin-top: 4px; font-family: var(--mono); font-size: 11px; color: #8A5A00; background: #FFF4D6; border-radius: 4px; padding: 1px 5px; }
+.demand { font-family: var(--mono); font-weight: 700; color: #8A5A00; }
 .tree__node.is-on .tree__stake { color: var(--muted-2, #A3A3AD); }
 .tree__score {
     grid-column: 2; grid-row: 1 / span 2; align-self: center; font-family: var(--mono); font-size: 11px;

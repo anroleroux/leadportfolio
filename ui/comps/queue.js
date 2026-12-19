@@ -76,9 +76,9 @@ function submissionTitle(model, row) {
 function submissionDetail(model, row) {
     if (model === "components") return KIND_LABELS[row.kind] + " · stake " + pct(row.stake) + " — " + row.summary;
     if (model === "offerings") {
-        var has = row.price !== null && row.price !== undefined;
-        return (has ? money(row.price) + " per 1% of the company, valuing it at " + money(row.price * 100) : "At the share value") +
-               "; each buyer takes a third of the free stake" + (row.terms ? " — " + row.terms : "");
+        var oc = currentId("components", row.component_id);
+        return pct(row.stake) + " of its stake in all (" + pct(companyStake(oc) * row.stake / 100) + " of the company), priced by the system" +
+               (row.terms ? " — " + row.terms : "");
     }
     if (model === "originations") {
         var c = currentId("components", row.component_id);

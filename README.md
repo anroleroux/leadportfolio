@@ -57,7 +57,8 @@ whole submission loop:
   A change shows its field-by-field diff.
 - **Acting as** (header) — there is no sign-in offline: pick any party, or
   add a new one, to see the app as them. Stored in localStorage
-  `acting_party` (UI state, not a model).
+  `acting_party` (UI state, not a model). **Reset demo** beside it puts
+  every model back to the seeded demo (after asking), and acts as Thandi.
 
 A back end (Supabase or Go + Postgres) and the `stg`/`prd` builds come
 later, behind `//online` markers.

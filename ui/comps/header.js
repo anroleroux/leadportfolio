@@ -1,6 +1,7 @@
 /* ---- header — the wordmark and who you are acting as ----
    Offline there is no sign-in, so any party can be picked; "New
-   party…" opens the submission form to add one. */
+   party…" opens the submission form to add one. "Reset demo" puts
+   every model back to the seeded demo. */
 
 function headerTemplate(state) {
     var me = actingPartyId();
@@ -16,6 +17,8 @@ function headerTemplate(state) {
                        '<option value="new">New party…</option>' +
                    '</select>' +
                '</label>' +
+               '<button class="btn btn--small btn--ghost bar__reset" type="button" onclick="resetDemo()" ' +
+                   'title="Put every model back to the demo data">Reset demo</button>' +
            '</div>';
 }
 

@@ -50,7 +50,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--amber); outline
 .logo { font-weight: 800; font-size: 19px; letter-spacing: -0.02em; text-decoration: none; }
 .logo__mark { color: var(--amber-ink); font-weight: 500; }
 .logo--small { font-size: 15px; }
-.acting { display: flex; align-items: center; gap: 8px; }
+.acting { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.bar__reset { flex: none; }
 .acting__label { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .acting__select {
     font: inherit; font-size: 14px; padding: 6px 28px 6px 10px; border: 1px solid var(--rule); border-radius: 8px;
@@ -329,6 +330,10 @@ textarea.field__input { resize: vertical; }
 }
 
 @media (max-width: 600px) {
+    .bar { flex-wrap: wrap; row-gap: 10px; }
+    .acting { flex: 1 1 auto; min-width: 0; }
+    .acting__select { flex: 1; min-width: 0; }
+    .bar__reset { margin-left: auto; }
     .step { border-right: 0; border-bottom: 1px solid var(--rule); }
     .step:last-child { border-bottom: 0; }
     .row { flex-direction: column; }

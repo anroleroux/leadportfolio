@@ -217,6 +217,20 @@ var DEMO_TRANSFERS = [
     ["purchase", 529.39, null, 3, 5, "2026-12-15", "5% of MD‑Arm 6‑axis", ["purchases", 2]]
 ];
 
+/* Throw away every change and write the demo again (header button).
+   Asks first: everything entered in this browser is lost. */
+function resetDemo() {
+    if (!window.confirm("Reset to the demo? Everything you have added or changed in this browser is lost.")) return;
+    try {
+        localStorage.removeItem("demo_version");
+        localStorage.removeItem("acting_party");
+    } catch (e) { /* blocked */ }
+    seedDemo();
+    closeSubmit();
+    refresh();
+    openHome();
+}
+
 function seedDemo() {
     if (localStorage.getItem("demo_version") === String(DEMO_VERSION)) return;
 

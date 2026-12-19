@@ -16,7 +16,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 11;
+var DEMO_VERSION = 12;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -61,7 +61,17 @@ var DEMO_PARTIES = [
     { id: 2, name: "Pieter van Wyk", kind: "person" },
     { id: 3, name: "Lerato Mokoena", kind: "person" },
     { id: 4, name: "Sipho Dlamini", kind: "person" },
-    { id: 5, name: "Karoo Machining", kind: "organisation" }
+    { id: 5, name: "Karoo Machining", kind: "organisation" },
+    /* Fresh parties with nothing yet, to test with from the "Acting as"
+       menu: invest, take tasks, apply to originate or for positions,
+       score, buy and sell. */
+    { id: 6, name: "Naledi Khumalo", kind: "person" },
+    { id: 7, name: "Johan Botha", kind: "person" },
+    { id: 8, name: "Ayesha Patel", kind: "person" },
+    { id: 9, name: "Mandla Zulu", kind: "person" },
+    { id: 10, name: "Riaan Smit", kind: "person" },
+    { id: 11, name: "Fynbos Capital", kind: "organisation" },
+    { id: 12, name: "Ubuntu Makers Co-op", kind: "organisation" }
 ];
 
 var DEMO_COMPONENTS = [

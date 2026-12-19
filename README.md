@@ -568,5 +568,7 @@ small purchase below demand, easing the value to R479,508), Pieter asks to open 
 his earned stake up for sale, and the
 ledger holds
 investments, a grant, a service payment, an expense and a revenue with its
-levy — reseeding whenever `DEMO_VERSION` changes
+levy. Seven more parties (Naledi Khumalo, Johan Botha, Ayesha Patel,
+Mandla Zulu, Riaan Smit, Fynbos Capital, Ubuntu Makers Co-op) have nothing
+yet, to test with — reseeding whenever `DEMO_VERSION` changes
 (stored under `demo_version`).

@@ -454,18 +454,23 @@ function pct(value) {
 
 /* ---- Value ----
    No one names a price. A company starts at an estimate
-   (`estimateValue`); from the first purchase on, the latest purchase
-   is the ground truth (`shareValue`). Each component open to investors
-   prices its stake at the company value × its own demand multiplier
-   (`demandMultiplier`): 1 when opened, it falls a little every day
-   no one buys, and steps up after each purchase — whose price then
-   becomes the company's value. */
+   (`estimateValue`). Each component open to investors prices its stake
+   at the company value × its own demand multiplier (`demandMultiplier`):
+   1 when opened, it falls a little every day no one buys and steps up
+   with each purchase. The company's first purchase is ground truth: its
+   price becomes the value, and that component's multiplier restarts at
+   DEMAND_STEP. After that every component keeps its multiplier, and
+   each purchase moves the value toward its multiplier, as far as its
+   size warrants (`valueAfter`). One purchase takes at most a third of
+   what is open (`maxPurchase`). */
 
 var REVENUE_MULTIPLE = 3;       /* estimate: × the last 12 months' revenue */
 var ESTIMATE_FLOOR = 100000;    /* estimate: never below this, in rand */
 var DEMAND_DECAY = 0.99;        /* multiplier × this for every day without a purchase */
-var DEMAND_STEP = 1.1;          /* multiplier after a purchase, against the new value */
+var DEMAND_STEP = 1.1;          /* multiplier × this with each purchase (= this after the first sale) */
 var DEMAND_FLOOR = 0.25;
+var VALUE_WEIGHT_PERCENT = 1;   /* a purchase of this % of the company moves the value all the way to its multiplier */
+var PURCHASE_SHARE = 1 / 3;     /* one purchase takes at most this of what is open */
 
 /* The system's estimate of a company's value before any purchase —
    the seam for a better estimate. Now: the money put in at risk
@@ -492,16 +497,47 @@ function openedAt(componentId) {
     return opened[0] || null;
 }
 
-/* A component's demand multiplier at a moment (default now): 1 when
-   opened, DEMAND_STEP after a purchase, × DEMAND_DECAY per day since,
-   never below DEMAND_FLOOR. The seam for a demand mechanism. */
+function companyOf(componentId) { return rootOf(componentId).company_id; }
+
+/* A company's purchases, oldest first. */
+function purchasesOf(companyId) {
+    return loadLocal("purchases").filter(function (pu) {
+        var r = rootOf(currentId("components", pu.component_id));
+        return r && r.company_id === companyId;
+    }).sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; });
+}
+
+/* A component's demand multiplier at a moment (default now) — the seam
+   for a demand mechanism. 1 when opened; × DEMAND_DECAY per day without
+   a purchase (never below DEMAND_FLOOR); each purchase multiplies it by
+   DEMAND_STEP — except the company's first purchase, after which it
+   restarts at DEMAND_STEP (that purchase set the value itself). */
 function demandMultiplier(componentId, atIso) {
     var at = atIso || nowIso(), start = openedAt(componentId);
     if (!start) return null;
-    var last = rowsOn("purchases", componentId).filter(function (pu) { return pu.created_at <= at; })
-        .sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; })[0];
-    var base = last ? DEMAND_STEP : 1, from = last ? last.created_at : start;
-    return Math.max(DEMAND_FLOOR, base * Math.pow(DEMAND_DECAY, days(from, at)));
+    var first = purchasesOf(companyOf(componentId))[0], m = 1, from = start;
+    rowsOn("purchases", componentId).filter(function (pu) { return pu.created_at <= at; })
+        .sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; })
+        .forEach(function (pu) {
+            m = (first && pu.id === first.id ? 1 : pu.multiplier) * DEMAND_STEP;
+            from = pu.created_at;
+        });
+    return Math.max(DEMAND_FLOOR, m * Math.pow(DEMAND_DECAY, days(from, at)));
+}
+
+/* The company value after a purchase. The first is ground truth: its
+   price × 100 ÷ its percent. Later ones move the value by their
+   multiplier, weighted by size: value × multiplier ^ (percent ÷
+   VALUE_WEIGHT_PERCENT, at most 1) — so a small purchase moves it a
+   little, and a part in demand lifts it. */
+function valueAfter(valueBefore, multiplier, percent, isFirst) {
+    if (isFirst) return valueBefore * multiplier;
+    return valueBefore * Math.pow(multiplier, Math.min(1, percent / VALUE_WEIGHT_PERCENT));
+}
+
+/* The most of a component's stake one purchase may take now. */
+function maxPurchase(componentId) {
+    return Math.round(openStake(componentId) * PURCHASE_SHARE * 1e6) / 1e6;
 }
 
 /* What is open on a component and not yet bought (percent of its stake). */
@@ -524,25 +560,19 @@ function quote(componentId, stake) {
     return { stake: stake, percent: percent, price: per === null ? null : Math.round(per * percent * 100) / 100 };
 }
 
-/* The latest sale in a company — a purchase from a component, or a
-   stake sold on — as { at, buyer, seller, percent, price, what, value },
-   or null. A buy-back pays the value, so it sets none. */
+/* The latest purchase in a company, as { at, buyer, seller, percent,
+   price, what, value (after it), first }, or null. Sales between
+   owners and buy-backs go at the value, so they don't move it. */
 function latestSale(companyId) {
-    var sales = loadLocal("purchases").map(function (pu) {
-        var c = currentId("components", pu.component_id), root = rootOf(c);
-        return root && root.company_id === companyId
-            ? { at: pu.created_at, buyer: pu.party_id, seller: originatorOf(c), percent: pu.percent, price: pu.price,
-                what: pct(pu.stake) + " of " + componentById(c).name + " at ×" + multiplierText(pu.multiplier),
-                value: Math.round(pu.price * 100 / pu.percent) }
-            : null;
-    }).filter(Boolean).concat(salesOf(companyId).filter(function (sa) { return sa.status === "sold"; }).map(function (sa) {
-        return { at: sa.closed_at, buyer: sa.buyer_id, seller: sa.seller_id, percent: sa.percent, price: sa.paid,
-                 what: SALE_KINDS[sa.kind].toLowerCase() + " sold on", value: Math.round(sa.paid * 100 / sa.percent) };
-    })).sort(function (a, b) { return a.at < b.at ? 1 : -1; });
-    return sales[0] || null;
+    var all = purchasesOf(companyId), pu = all[all.length - 1];
+    if (!pu) return null;
+    var c = currentId("components", pu.component_id);
+    return { at: pu.created_at, buyer: pu.party_id, seller: originatorOf(c), percent: pu.percent, price: pu.price,
+             what: pct(pu.stake) + " of " + componentById(c).name + " at ×" + multiplierText(pu.multiplier),
+             value: pu.value_after, first: all.length === 1 };
 }
 
-/* The company's value: established by the latest sale, else estimated. */
+/* The company's value: after its latest purchase, else estimated. */
 function shareValue(companyId) {
     var sale = latestSale(companyId);
     return sale ? sale.value : estimateValue(companyId).value;
@@ -747,16 +777,18 @@ function acceptSubmission(model, id) {
 
 /* An investor buys stake (percent of the component's stake, up to
    what is open) at the system's price. Not a submission: the offering
-   was accepted, the choice is theirs. The money goes into the
-   component's budget, and the price becomes the company's value. */
+   was accepted, the choice is theirs, up to a third of what is open.
+   The money goes into the component's budget, and the purchase moves
+   the company's value (see valueAfter). */
 function buyStake(componentId, stake) {
     var c = currentId("components", componentId), o = offeringOf(c), me = actingPartyId();
-    stake = Math.min(stake, openStake(c));
+    stake = Math.min(stake, maxPurchase(c));
     if (!o || !(stake > 0) || originatorOf(c) === me) return;
-    var q = quote(c, stake), at = nowIso(), rows = loadLocal("purchases");
+    var q = quote(c, stake), at = nowIso(), rows = loadLocal("purchases"), co = companyOf(c);
+    var m = Math.round(demandMultiplier(c) * 1e4) / 1e4, before = shareValue(co);
     var pu = { id: nextLocalId("purchases"), component_id: c, offering_id: o.id, party_id: me, stake: stake, percent: q.percent,
-               multiplier: Math.round(demandMultiplier(c) * 1e4) / 1e4, value_before: shareValue(rootOf(c).company_id),
-               price: q.price, created_at: at };
+               multiplier: m, value_before: before, price: q.price,
+               value_after: Math.round(valueAfter(before, m, q.percent, !purchasesOf(co).length)), created_at: at };
     rows.push(pu);
     saveLocal("purchases", rows);
     recordTransfer({ company_id: rootOf(c).company_id, kind: "purchase", amount: q.price, to_component_id: c,

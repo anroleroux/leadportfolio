@@ -1,5 +1,7 @@
 # The system prices shares: an estimate, then sales as ground truth, with a demand multiplier per component
 
+_Refined by ADR 0007: only the company's first purchase sets the value outright and restarts its multiplier; later purchases move the value by demand and size._
+
 _Supersedes the pricing in ADR 0005 (originator's or sellers' prices, thirds of the free
 stake)._
 

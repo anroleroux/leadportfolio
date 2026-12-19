@@ -37,9 +37,10 @@ function companyTemplate(state) {
                '<div><dt>Owners</dt><dd>' + rows.filter(function (r) { return r.party !== "company"; }).length + '</dd></div>' +
            '</dl>' +
            '<p class="block__note block__note--lead">' + (sale
-               ? 'Valued by the latest sale: on ' + esc(sale.at.slice(0, 10)) + ' ' + esc(partyName(sale.buyer)) +
-                 ' bought ' + esc(pct(sale.percent)) + ' of the company (' + esc(sale.what) + ', from ' + esc(partyName(sale.seller)) +
-                 ') for ' + esc(money(sale.price)) + '.'
+               ? 'Valued by purchases. Latest: on ' + esc(sale.at.slice(0, 10)) + ' ' + esc(partyName(sale.buyer)) +
+                 ' bought ' + esc(pct(sale.percent)) + ' of the company (' + esc(sale.what) + ') for ' + esc(money(sale.price)) +
+                 (sale.first ? ' — the first purchase, so its price set the value outright.'
+                             : ', moving the value toward ×' + esc(sale.what.split("×")[1]) + ' as far as its size warrants.')
                : estimateNote(co.id)) + '</p>' +
            openTable(co.id) +
 
@@ -127,9 +128,10 @@ function openTable(companyId) {
                               '<td>' + esc(money(Math.round(pricePerPercent(c.id)))) + '</td></tr>';
                    }).join("") + '</tbody>' +
                '</table>' +
-               '<p class="block__note">Each part sells at the company value × its demand multiplier: 1 when opened, down ' +
-                   Math.round((1 - DEMAND_DECAY) * 100) + '% a day while no one buys, and ×' + DEMAND_STEP + ' of the new value after a purchase. ' +
-                   'Every purchase sets the company value.</p>' +
+               '<p class="block__note">Each part sells at the company value × its demand multiplier, which shows how much the part is wanted: ' +
+                   '1 when opened, down ' + Math.round((1 - DEMAND_DECAY) * 100) + '% a day while no one buys, ×' + DEMAND_STEP + ' with each purchase. ' +
+                   'The first purchase sets the company value; each later one moves it toward its multiplier — a purchase of ' +
+                   VALUE_WEIGHT_PERCENT + '% of the company or more all the way, a smaller one part of the way. One purchase takes at most a third of what is open.</p>' +
            '</section>';
 }
 

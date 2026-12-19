@@ -6,10 +6,11 @@ portfolio; its originator splits that stake over the portfolio's parts and
 their tasks, and hands parts to other originators. Completing a task earns
 its stake (unless it was done in a paid position), and every stake is worth
 more as the company's value grows. No one names a price: the system **estimates**
-a company's value at the start, and from then on every purchase is the
-ground truth for it. Originators **open** part of a component's stake to
-investors, and it sells at the company's value × that component's
-**demand multiplier** — falling each day no one buys, rising when they do.
+a company's value at the start; its first purchase is the ground truth,
+and every later one moves the value by its demand and size. Originators
+**open** part of a component's stake to investors — at most a third of it
+bought at a time — and it sells at the company's value × that component's
+**demand multiplier**, falling each day no one buys and rising when they do.
 Owners may **sell** what they own to anyone at the company's value; if no
 one buys, the company buys it back when its budget can pay.
 People can also **invest** money, time or assets on agreed terms, or **work**
@@ -73,7 +74,9 @@ bodies plugs a mechanism in (see `docs/adr/`):
 | `approverOf(componentId, submitterId)` → party id | the first originator up the tree — the component's own, then each own originator above — who isn't the submitter; the originator at the top accepts their own (ADR 0005) |
 | `estimateValue(companyId)` → { value, … } | before any sale: money put in at risk + 3 × the last 12 months' revenue, at least R100,000 (see "Estimating a company's value") |
 | `shareValue(companyId)` → rand | the latest sale's implied value, else the estimate |
-| `demandMultiplier(componentId, at)` → number | 1 when opened, 1.1 after a purchase, × 0.99 per day without one, never below 0.25 |
+| `demandMultiplier(componentId, at)` → number | 1 when opened; × 1.1 with each purchase (restarting at 1.1 after the company's first); × 0.99 per day without one, never below 0.25 |
+| `valueAfter(before, multiplier, percent, isFirst)` → rand | the first purchase: before × multiplier; later: before × multiplier ^ min(1, percent ÷ 1%) |
+| `maxPurchase(componentId)` → percent | a third of what is open: the most one purchase may take |
 | `combineScores(scores)` → number \| null | the sum of the individual values |
 | `levyRate(companyId)` → fraction | 0.15 of every revenue, to the company's budget |
 
@@ -313,11 +316,12 @@ already bought.
 
 ### `purchases`
 
-An investor buying part of what is open on a component, at the system's
-price then. Not a submission: buying is the investor's choice. The price
-goes into the component's budget (a `purchase` transfer), the stake
-becomes the buyer's (**bought**), the price becomes the company's value,
-and the component's multiplier steps up.
+An investor buying part of what is open on a component — at most a third
+of it at a time — at the system's price then. Not a submission: buying is
+the investor's choice. The price goes into the component's budget (a
+`purchase` transfer), the stake becomes the buyer's (**bought**), the
+company's value moves (see "Pricing"), and the component's multiplier
+steps up.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -325,30 +329,41 @@ and the component's multiplier steps up.
 | `component_id` | integer | → `components.id` |
 | `offering_id` | integer | → `offerings.id` |
 | `party_id` | integer | → `parties.id`; the buyer, not the originator holding the component |
-| `stake` | number | percent of the component's stake; at most what is open |
+| `stake` | number | percent of the component's stake; at most a third of what is open |
 | `percent` | number | of the company, at the time |
 | `multiplier` | number | the component's demand multiplier at the time |
 | `value_before` | number | rand: the company's value at the time |
 | `price` | number | rand paid: `value_before` × `multiplier` × `percent` ÷ 100 |
+| `value_after` | number | rand: the company's value after it (`valueAfter`); the latest purchase's is the company's value |
 | `created_at` | text | orders sales: the latest sets the value; restarts the demand clock |
 
 ### Pricing
 
-1. **Estimate** — before any sale, `estimateValue`: see "Estimating a
+1. **Estimate** — before any purchase, `estimateValue`: see "Estimating a
    company's value" below.
-2. **Ground truth** — every purchase or sale sets the company's value to
-   what it implies: price × 100 ÷ its percent of the company.
-3. **Demand multiplier** per component open to investors: 1 when opened;
-   × 0.99 for each day no one buys (never below 0.25); after a purchase,
-   1.1 against the new value. Its price per 1% of the company = value ÷
-   100 × multiplier. Shown on the part in the tree, in its Investors
-   section, and on the company page.
-4. **Sales between owners and buy-backs** go at the company value (no
-   multiplier): they aren't tied to one component.
+2. **Demand multiplier** per component open to investors — how much the
+   part is wanted: 1 when opened; × 0.99 for each day no one buys (never
+   below 0.25); × 1.1 with each purchase. Each component keeps its own.
+   Its price per 1% of the company = value ÷ 100 × multiplier. Shown on
+   the part in the tree, in its Investors section, and on the company
+   page.
+3. **The company's first purchase** is ground truth: the value becomes its
+   price × 100 ÷ its percent of the company (estimate × multiplier), and
+   that component's multiplier restarts at 1.1 — its demand is now in the
+   value.
+4. **Every later purchase** moves the value toward its multiplier, as far
+   as its size warrants: value × multiplier ^ (percent of the company ÷
+   1%, at most 1). Buying 1% of the company or more at ×0.9 takes 10% off
+   the value; buying 0.1% at ×0.9 takes about 1% off; buying in a part at
+   ×1.2 lifts it.
+5. **A third at a time**: one purchase takes at most a third of what is
+   open on the component, so no investor buys everything at once.
+6. **Sales between owners and buy-backs** go at the company value (no
+   multiplier) and don't move it: they aren't tied to one component.
 
 So a part nobody wants gets cheaper every day until someone buys — and
-that purchase lowers the company's value; a part in demand costs 10% more
-after each purchase, and each purchase raises the value.
+that purchase pulls the company's value down a little; a part in demand
+costs more with each purchase, and each purchase lifts the value.
 
 ### Estimating a company's value
 
@@ -521,9 +536,8 @@ mechanism can recombine them later. Scores are anonymous to other parties:
 - **Budget** of a component (or of the company) = the sum of its ledger:
   transfers into it less transfers out of it. Pay isn't in the ledger yet:
   the screens show **pay / month** (weekly pay × 52 / 12) beside it.
-- **Value** of a company (`shareValue`) = the latest sale's price × 100 ÷
-  its percent of the company — a purchase or a `sold` sale (a buy-back
-  pays the value, so sets none); before the first sale, the estimate.
+- **Value** of a company (`shareValue`) = the latest purchase's
+  `value_after`; before the first purchase, the estimate.
 - **Demand multiplier** of a component open to investors — see "Pricing".
 - **Originator** of a component = its latest accepted origination's party,
   else the nearest above.
@@ -548,8 +562,9 @@ Robotics, allocates 10% to the "Medium duty robotics product range" and
 splits it; Pieter originates the prototype project, Sipho has earned one
 task's stake, Lerato's firmware was done in her paid position, 30% of MD‑1
 and 20% of MD‑Arm are open to investors, Karoo bought 10% of MD‑1 two days
-after it opened (the estimate R498,000 × demand 0.98 — the first ground
-truth, R488,090), Pieter asks to open 15% of the prototype, Sipho has put
+after it opened (the estimate R498,000 × demand 0.98 — the first purchase,
+so the value became R488,090) and later 5% of MD‑Arm at demand 0.87 (a
+small purchase below demand, easing the value to R479,508), Pieter asks to open 15% of the prototype, Sipho has put
 his earned stake up for sale, and the
 ledger holds
 investments, a grant, a service payment, an expense and a revenue with its

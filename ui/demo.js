@@ -16,7 +16,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 10;
+var DEMO_VERSION = 11;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -172,11 +172,16 @@ var DEMO_OFFERINGS = [
 ];
 
 /* Karoo bought 10% of MD-1's stake (0.3% of the company) two days after
-   it opened: the estimate (R498,000) × demand 0.98 — the first ground
-   truth for the company's value. */
+   it opened: the estimate (R498,000) × demand 0.98 — the company's first
+   purchase, so it set the value outright (R488,090) and MD-1's
+   multiplier restarted at 1.1. Then 5% of MD-Arm's stake (0.125% of the
+   company) at demand 0.87, two weeks after it opened: a small purchase
+   below demand, so it pulls the value down a little (R479,508). */
 var DEMO_PURCHASES = [
     { id: 1, component_id: 2, offering_id: 1, party_id: 5, stake: 10, percent: 0.3, multiplier: 0.9801, value_before: 498000,
-      price: 1464.27, created_at: "2026-12-10T12:00:00Z" }
+      price: 1464.27, value_after: 488090, created_at: "2026-12-10T12:00:00Z" },
+    { id: 2, component_id: 3, offering_id: 2, party_id: 5, stake: 5, percent: 0.125, multiplier: 0.8677, value_before: 488090,
+      price: 529.39, value_after: 479508, created_at: "2026-12-15T12:00:00Z" }
 ];
 
 /* Sipho puts his earned stake up for sale; no one has bought it yet,
@@ -198,7 +203,8 @@ var DEMO_TRANSFERS = [
     ["expense", 8500, 5, null, null, "2026-11-25", "Motors and drivers", null],
     ["revenue", 12000, null, 7, null, "2026-12-05", "Pilot site survey", null],
     ["levy", 1800, 7, null, null, "2026-12-05", "15% of Pilot site survey", ["transfers", 8]],
-    ["purchase", 1464.27, null, 2, 5, "2026-12-10", "10% of MD‑1 Mobile Base", ["purchases", 1]]
+    ["purchase", 1464.27, null, 2, 5, "2026-12-10", "10% of MD‑1 Mobile Base", ["purchases", 1]],
+    ["purchase", 529.39, null, 3, 5, "2026-12-15", "5% of MD‑Arm 6‑axis", ["purchases", 2]]
 ];
 
 function seedDemo() {

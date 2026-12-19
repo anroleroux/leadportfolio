@@ -47,11 +47,11 @@ A component opened to investors: how much of its stake the originator holding it
 _Avoid_: Listing, share issue, round
 
 **Purchase**:
-An investor buying part of what is open on a component, at the system's price. The money goes into the component's budget, and the price becomes the company's value.
+An investor buying part of what is open on a component — at most a third of it at a time — at the system's price. The money goes into the component's budget; the company's first purchase sets its value, and each later one moves the value toward its demand multiplier, as far as its size warrants.
 _Avoid_: Trade, subscription
 
 **Demand multiplier**:
-A component's own factor on the company's value while it is open to investors: 1 when opened, falling each day no one buys, stepping up after each purchase.
+How much a component is wanted: its own factor on the company's value while it is open to investors. 1 when opened, falling each day no one buys, stepping up with each purchase; each component keeps its own (restarting once, after the company's first purchase).
 _Avoid_: Premium, discount, price factor
 
 **Sale**:
@@ -67,7 +67,7 @@ The system's value for a company before anything is sold: from the money put in 
 _Avoid_: Valuation
 
 **Value**:
-What a company is worth: its estimate until the first sale, then what its latest sale implies (the price ÷ the share of the company sold). It prices every holding and stake.
+What a company is worth: its estimate until the first purchase, which sets it outright; then moved by each purchase's demand multiplier and size. It prices every holding and stake.
 _Avoid_: Valuation (no one records it), share price, market cap
 
 ## Portfolio structure

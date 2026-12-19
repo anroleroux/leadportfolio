@@ -287,7 +287,8 @@ function offeringSection(c, offerings) {
                        '<p class="row__meta"><span class="demand">Demand ×' + esc(multiplierText(m)) + '</span> · ' +
                            esc(money(Math.round(per))) + ' per 1% of the company — its value ' + esc(money(Math.round(shareValue(co)))) + ' × ' +
                            esc(multiplierText(m)) + ' · ' + esc(last ? "last bought " + last.created_at.slice(0, 10) : "opened " + openedAt(c.id).slice(0, 10)) +
-                           ', falls ' + Math.round((1 - DEMAND_DECAY) * 100) + '% a day until someone buys</p>' +
+                           ', falls ' + Math.round((1 - DEMAND_DECAY) * 100) + '% a day until someone buys, ×' + DEMAND_STEP + ' with each purchase · ' +
+                           'one purchase takes at most a third of what is open (' + esc(pct(maxPurchase(c.id))) + ' now)</p>' +
                        (open.terms ? '<p class="row__text">' + esc(open.terms) + '</p>' : '') +
                    '</div>' +
                    '<div class="row__side">' +
@@ -305,8 +306,8 @@ function offeringSection(c, offerings) {
                (bought.length ? '<ul class="rows rows--past">' + bought.slice().reverse().map(function (pu) {
                    return '<li class="row"><div class="row__main"><p class="row__title">' + esc(partyName(pu.party_id)) + ' bought ' + esc(pct(pu.stake)) +
                               ' <span class="row__sub">(' + esc(pct(pu.percent)) + ' of the company) at ×' + esc(multiplierText(pu.multiplier)) + '</span></p>' +
-                              '<p class="row__meta">' + esc(pu.created_at.slice(0, 10)) + ' · set the company value at ' +
-                              esc(money(Math.round(pu.price * 100 / pu.percent))) + '</p></div>' +
+                              '<p class="row__meta">' + esc(pu.created_at.slice(0, 10)) + ' · company value ' + esc(money(pu.value_before)) + ' → ' +
+                              esc(money(pu.value_after)) + '</p></div>' +
                               '<div class="row__side"><span class="figure">' + esc(money(pu.price)) + '</span></div></li>';
                }).join("") + '</ul>' : '') +
                (!open && !pending.length ? '<p class="block__empty">Not open to investors. As its originator you can open part of its free stake (' +

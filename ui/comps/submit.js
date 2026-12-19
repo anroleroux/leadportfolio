@@ -57,7 +57,8 @@ function submitContext(state, was) {
         var oc2 = componentById(state.componentId);
         return "As " + who + ", buy part of what is open of " + oc2.name + "'s stake, at " + money(Math.round(pricePerPercent(oc2.id))) +
                " per 1% of the company (its value × demand " + multiplierText(demandMultiplier(oc2.id)) + "). The money goes to " + oc2.name +
-               "'s budget, and the price becomes the company's value.";
+               "'s budget, and the purchase moves the company's value toward this part's multiplier, as far as its size warrants. " +
+               "You can buy at most a third of what is open at a time.";
     }
     if (state.kind === "sale") {
         return "As " + who + ", put what you own of " + companyById(state.companyId).name + " up for sale; anyone may buy it at the company's " +
@@ -129,10 +130,10 @@ function submitFields(kind, was, state) {
     }
     if (kind === "origination") return "";
     if (kind === "purchase") {
-        var open = openStake(state.componentId);
+        var open = openStake(state.componentId), most = maxPurchase(state.componentId);
         return field("Stake (% of " + componentById(state.componentId).name + "'s stake)",
-                     input("stake", Math.min(open, 10), "required type=\"number\" min=\"0.0001\" max=\"" + open + "\" step=\"any\" autofocus"),
-                     pct(open) + " is open. 1% of this stake is " + pct(companyStake(state.componentId) / 100) + " of the company, " +
+                     input("stake", most, "required type=\"number\" min=\"0.0001\" max=\"" + most + "\" step=\"any\" autofocus"),
+                     pct(open) + " is open; at most a third (" + pct(most) + ") in one purchase. 1% of this stake is " + pct(companyStake(state.componentId) / 100) + " of the company, " +
                      money(Math.round(pricePerPercent(state.componentId) * companyStake(state.componentId) / 100 * 100) / 100) + " now.");
     }
     if (kind === "sale") {

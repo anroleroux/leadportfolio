@@ -472,18 +472,50 @@ var DEMAND_FLOOR = 0.25;
 var VALUE_WEIGHT_PERCENT = 1;   /* a purchase of this % of the company moves the value all the way to its multiplier */
 var PURCHASE_SHARE = 1 / 3;     /* one purchase takes at most this of what is open */
 
-/* The system's estimate of a company's value before any purchase —
-   the seam for a better estimate. Now: the money put in at risk
-   (accepted money investments) + the last 12 months' revenue ×
-   REVENUE_MULTIPLE, never below ESTIMATE_FLOOR. Returns the parts. */
-function estimateValue(companyId) {
-    var since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10), invested = 0, revenue = 0;
+var HOURS_PER_MONTH = 40 * 52 / 12;   /* a full-time month, for turning pay into an hourly rate */
+var DEFAULT_HOURLY_RATE = 200;        /* rand per hour while a company has no paid positions */
+
+/* What an hour of work is worth in a company — the seam for a better
+   rate. Now: the average monthly pay of its accepted positions ÷
+   HOURS_PER_MONTH; DEFAULT_HOURLY_RATE while it has none. */
+function hourlyRate(companyId) {
+    var pays = loadLocal("positions").filter(function (p) {
+        var c = componentById(currentId("components", p.component_id));
+        return isAccepted(p) && c && rootOf(c.id) && rootOf(c.id).company_id === companyId;
+    }).map(monthlyPay);
+    if (!pays.length) return DEFAULT_HOURLY_RATE;
+    return pays.reduce(function (sum, v) { return sum + v; }, 0) / pays.length / HOURS_PER_MONTH;
+}
+
+/* The system's estimate of a company's value before any purchase, as
+   of a moment (default now) — the seam for a better estimate. Now:
+   - money put in at risk (money investments, from the ledger);
+   - time put in (accepted time investments, at their stated value);
+   - unpaid work done (completed tasks' hours × hourlyRate; work done
+     in a paid position is left out — its pay came from money already
+     counted);
+   - the last 12 months' revenue × REVENUE_MULTIPLE;
+   never below ESTIMATE_FLOOR. Returns the parts. */
+function estimateValue(companyId, atIso) {
+    var at = atIso || nowIso(), day = at.slice(0, 10);
+    var since = new Date(new Date(at) - 365 * 864e5).toISOString().slice(0, 10), invested = 0, revenue = 0;
     transfersOf(companyId).forEach(function (t) {
+        if (t.on > day) return;
         if (t.kind === "investment") invested += t.amount;
         if (t.kind === "revenue" && t.on >= since) revenue += t.amount;
     });
-    var total = invested + revenue * REVENUE_MULTIPLE;
-    return { invested: invested, revenue: revenue, value: Math.max(ESTIMATE_FLOOR, total), floored: total < ESTIMATE_FLOOR };
+    var inCompany = function (r) { var root = rootOf(currentId("components", r.component_id)); return root && root.company_id === companyId; };
+    var time = loadLocal("investments").filter(function (i) {
+        return i.kind === "time" && isAccepted(i) && i.accepted_at <= at && inCompany(i);
+    }).reduce(function (sum, i) { return sum + (i.value || 0); }, 0);
+    var hours = loadLocal("tasks").filter(function (t) {
+        return isAccepted(t) && t.completed_at && t.completed_at <= at && t.hours && inCompany(t) &&
+               !heldPositionOn(t.assignee_id, currentId("components", t.component_id), t.completed_at);
+    }).reduce(function (sum, t) { return sum + t.hours; }, 0);
+    var rate = hourlyRate(companyId), work = hours * rate;
+    var total = invested + time + work + revenue * REVENUE_MULTIPLE;
+    return { invested: invested, time: time, hours: hours, rate: rate, work: work, revenue: revenue,
+             value: Math.max(ESTIMATE_FLOOR, total), floored: total < ESTIMATE_FLOOR };
 }
 
 function days(fromIso, toIso) {

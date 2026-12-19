@@ -73,7 +73,8 @@ bodies plugs a mechanism in (see `docs/adr/`):
 |---|---|
 | `authorityOf(componentId)` → party id | the originator holding the component: its own, else the nearest above |
 | `approverOf(componentId, submitterId)` → party id | the first originator up the tree — the component's own, then each own originator above — who isn't the submitter; the originator at the top accepts their own (ADR 0005) |
-| `estimateValue(companyId)` → { value, … } | before any sale: money put in at risk + 3 × the last 12 months' revenue, at least R100,000 (see "Estimating a company's value") |
+| `estimateValue(companyId, at)` → { value, … } | before any purchase: money put in + time invested + unpaid task hours × `hourlyRate` + 3 × the last 12 months' revenue, at least R100,000, as of `at` (see "Estimating a company's value") |
+| `hourlyRate(companyId)` → rand | the average monthly pay of the company's accepted positions ÷ 173.3 h; R200 while it has none |
 | `shareValue(companyId)` → rand | the latest sale's implied value, else the estimate |
 | `demandMultiplier(componentId, at)` → number | 1 when opened; × 1.1 with each purchase (restarting at 1.1 after the company's first); × 0.99 per day without one, never below 0.25 |
 | `valueAfter(before, multiplier, percent, isFirst)` → rand | the first purchase: before × multiplier; later: before × multiplier ^ min(1, percent ÷ 1%) |
@@ -371,12 +372,17 @@ costs more with each purchase, and each purchase lifts the value.
 What `estimateValue` does now, and where it could go (pick one, or blend
 them, behind the same function):
 
-- **Now — cost plus income**: the money put in at risk (accepted money
-  investments) + 3 × the last 12 months' revenue, at least R100,000.
-  Simple and from the ledger alone, but blind to work done.
-- **Work done**: add the value of completed work — hours or tasks priced
-  at the pay rates of the platform's positions — so a company built with
-  time, not money, isn't worth only the floor.
+- **Now — cost, work and income**, as of a moment (the first purchase
+  uses the estimate at its own time):
+  - money put in at risk — money investments, from the ledger;
+  - time put in — accepted `time` investments at their stated value;
+  - unpaid work done — the `hours` of completed tasks × `hourlyRate` (the
+    company's average position pay per hour, R200 without positions).
+    Work done in a paid position is left out: its pay came from money
+    already counted;
+  - + 3 × the last 12 months' revenue;
+  - at least R100,000.
+  So a company built with time, not money, is worth the work in it.
 - **Income**: discounted future earnings from revenue growth in the
   ledger; better once there are a few months of revenue.
 - **Comparables**: the value per rand of revenue (or per completed task)
@@ -434,6 +440,7 @@ time open to anyone; salaried work is paid through positions instead.
 | `assignee_id` | integer \| null | → `parties.id`; anyone may take an open task |
 | `progress` | text | `open` \| `in_progress` \| `done` (only meaningful once `status` is `accepted`) |
 | `stake` | number | percent of its component's stake (0 for none); its own, not its parent task's |
+| `hours` | number \| null | the work it takes, estimated by the submitter (changeable like any field); once completed outside a paid position, it counts toward the company's estimate |
 | `completed_at` | text \| null | when the approver above `assignee_id` confirmed it done; from then the task is final and its stake is earned by `assignee_id`, unless they then held a paid position on the component |
 | `position` | integer | order among siblings |
 | `created_at` | text | |
@@ -561,11 +568,12 @@ later replace the originators' authority.
 `ui/demo.js` writes every model from one example — Thandi owns Nkosi
 Robotics, allocates 10% to the "Medium duty robotics product range" and
 splits it; Pieter originates the prototype project, Sipho has earned one
-task's stake, Lerato's firmware was done in her paid position, 30% of MD‑1
+task's stake (24 h of unpaid work) and invested 150 h of his time on the
+arm (R45,000), tasks carry hours, Lerato's firmware was done in her paid position, 30% of MD‑1
 and 20% of MD‑Arm are open to investors, Karoo bought 10% of MD‑1 two days
-after it opened (the estimate R498,000 × demand 0.98 — the first purchase,
-so the value became R488,090) and later 5% of MD‑Arm at demand 0.87 (a
-small purchase below demand, easing the value to R479,508), Pieter asks to open 15% of the prototype, Sipho has put
+after it opened (the estimate R543,000 × demand 0.98 — the first purchase,
+so the value became R532,193) and later 5% of MD‑Arm at demand 0.87 (a
+small purchase below demand, easing the value to R522,836), Pieter asks to open 15% of the prototype, Sipho has put
 his earned stake up for sale, and the
 ledger holds
 investments, a grant, a service payment, an expense and a revenue with its

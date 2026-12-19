@@ -63,7 +63,7 @@ The company buying a stake for sale that no one else would buy, at the company's
 _Avoid_: Redemption
 
 **Estimate**:
-The system's value for a company before anything is sold: from the money put in and the revenue earned. No party names it.
+The system's value for a company before anything is sold: the money put in, the time invested, the unpaid work done (task hours at the company's hourly rate) and the revenue earned. No party names it.
 _Avoid_: Valuation
 
 **Value**:

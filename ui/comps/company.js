@@ -42,6 +42,7 @@ function companyTemplate(state) {
                  (sale.first ? ' — the first purchase, so its price set the value outright.'
                              : ', moving the value toward ×' + esc(sale.what.split("×")[1]) + ' as far as its size warrants.')
                : estimateNote(co.id)) + '</p>' +
+           (sale ? '<p class="block__note">For reference, the system\'s estimate today: ' + estimateParts(co.id) + '.</p>' : '') +
            openTable(co.id) +
 
            '<section class="block">' +
@@ -101,9 +102,16 @@ function companyTemplate(state) {
 
 /* How the system estimated the value, before any sale. */
 function estimateNote(companyId) {
+    return 'Estimated, until the first purchase sets it: ' + estimateParts(companyId) + '.';
+}
+
+/* The estimate's parts, in words (escaped). */
+function estimateParts(companyId) {
     var e = estimateValue(companyId);
-    return 'Estimated, until the first sale sets it: ' + esc(money(e.invested)) + ' put in at risk + ' + esc(money(e.revenue)) +
-           ' revenue over the last 12 months × ' + REVENUE_MULTIPLE + (e.floored ? ', raised to the ' + esc(money(ESTIMATE_FLOOR)) + ' minimum' : '') + '.';
+    return esc(money(Math.round(e.value))) + ' = ' + esc(money(e.invested)) + ' money put in + ' + esc(money(e.time)) + ' time invested + ' +
+           esc(e.hours) + ' h of unpaid task work × ' + esc(money(Math.round(e.rate))) + '/h (' + esc(money(Math.round(e.work))) + ') + ' +
+           esc(money(e.revenue)) + ' revenue over the last 12 months × ' + REVENUE_MULTIPLE +
+           (e.floored ? ', raised to the ' + esc(money(ESTIMATE_FLOOR)) + ' minimum' : '');
 }
 
 /* The parts open to investors, each with its demand multiplier. */

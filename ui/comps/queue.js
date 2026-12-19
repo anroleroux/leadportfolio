@@ -9,7 +9,7 @@
 var CHANGEABLE = {
     components: ["kind", "name", "summary", "stake"],
     positions: ["title", "description", "pay", "pay_period", "openings"],
-    tasks: ["title", "description", "stake"]
+    tasks: ["title", "description", "stake", "hours"]
 };
 
 function queueTemplate(state) {

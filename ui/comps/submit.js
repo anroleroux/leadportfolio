@@ -203,7 +203,9 @@ function submitFields(kind, was, state) {
     if (kind === "task") {
         return field("Title", input("title", was.title, "required maxlength=\"120\" autofocus")) +
                field("Description", textarea("description", was.description)) +
-               stakeField(was.id ? currentId("components", was.component_id) : state.componentId, "tasks", was);
+               stakeField(was.id ? currentId("components", was.component_id) : state.componentId, "tasks", was) +
+               field("Hours", input("hours", was.hours, "type=\"number\" min=\"0\" step=\"any\""),
+                     "The work it takes. Once done (and not in a paid position), it counts toward the company's estimated value.");
     }
     if (kind === "investment") {
         return '<div class="field-row">' +
@@ -341,6 +343,7 @@ function sendSubmit(event) {
                      : { component_id: submit.componentId, parent_id: submit.parentId, assignee_id: null, progress: "open",
                          completed_at: null, position: rowsOn("tasks", submit.componentId).length + 1 };
         fields.stake = Number(get("stake"));
+        fields.hours = numberOrNull(get("hours"));
         fields.title = get("title");
         fields.description = get("description");
     } else if (kind === "investment") {

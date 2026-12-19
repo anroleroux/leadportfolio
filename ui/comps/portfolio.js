@@ -230,6 +230,7 @@ function taskRow(t, depth) {
                    (t.description ? '<p class="row__text">' + esc(t.description) + '</p>' : '') +
                    '<p class="row__meta">' + (t.assignee_id ? esc(partyName(t.assignee_id)) : 'Unassigned') +
                        (t.stake ? ' · stake ' + esc(pct(t.stake)) + ' (' + esc(pct(companyStake(component) * t.stake / 100)) + ' of the company)' : '') +
+                       (t.hours ? ' · ' + esc(t.hours) + ' h' : '') +
                        (t.completed_at ? (paid ? ' · completed ' + esc(t.completed_at.slice(0, 10)) + ' in a paid position — no stake earned'
                                                : ' · <strong>earned ' + esc(t.completed_at.slice(0, 10)) + '</strong>') : '') +
                        (isAccepted(t) && t.progress === "done" && !t.completed_at && t.assignee_id

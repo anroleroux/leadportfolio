@@ -16,7 +16,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 12;
+var DEMO_VERSION = 13;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -125,20 +125,21 @@ var DEMO_APPOINTMENTS = [
 
 var DEMO_TASKS = [
     { id: 1, component_id: 1, parent_id: null, title: "Break the range down into products and projects",
-      assignee_id: 1, progress: "done", stake: 0, completed_at: "2026-11-04T08:00:00Z", sub: [1] },
-    { id: 2, component_id: 5, parent_id: null, title: "Drive module", assignee_id: 2, progress: "in_progress", stake: 10, sub: [2] },
-    { id: 3, component_id: 5, parent_id: 2, title: "Drive module CAD", assignee_id: 2, progress: "done", stake: 8,        // Pieter, in his paid position: no stake
+      assignee_id: 1, progress: "done", stake: 0, hours: 16, completed_at: "2026-11-04T08:00:00Z", sub: [1] },
+    { id: 2, component_id: 5, parent_id: null, title: "Drive module", assignee_id: 2, progress: "in_progress", stake: 10, hours: 80, sub: [2] },
+    { id: 3, component_id: 5, parent_id: 2, title: "Drive module CAD", assignee_id: 2, progress: "done", stake: 8, hours: 40,        // Pieter, in his paid position: no stake
       completed_at: "2026-12-01T15:00:00Z", sub: [2] },
-    { id: 4, component_id: 5, parent_id: 2, title: "Gearbox selection", assignee_id: 4, progress: "done", stake: 4,
+    { id: 4, component_id: 5, parent_id: 2, title: "Gearbox selection", assignee_id: 4, progress: "done", stake: 4, hours: 24,
       completed_at: "2026-12-12T09:00:00Z", sub: [2] },        // Sipho, unpaid: earns its stake
-    { id: 5, component_id: 5, parent_id: null, title: "Motor controller firmware", assignee_id: 3, progress: "done", stake: 12, sub: [3] },
-    { id: 6, component_id: 5, parent_id: null, title: "Chassis frame", assignee_id: null, progress: "open", stake: 10, sub: [4, "submitted"] },
+    { id: 5, component_id: 5, parent_id: null, title: "Motor controller firmware", assignee_id: 3, progress: "done", stake: 12, hours: 120, sub: [3] },
+    { id: 6, component_id: 5, parent_id: null, title: "Chassis frame", assignee_id: null, progress: "open", stake: 10, hours: 60, sub: [4, "submitted"] },
     { id: 8, component_id: 5, parent_id: null, title: "Chassis frame from aluminium extrusion",
-      assignee_id: null, progress: "open", stake: 10, sub: [5, "submitted"] },
-    { id: 7, component_id: 3, parent_id: null, title: "Arm reach and payload study", assignee_id: null, progress: "open", stake: 5, sub: [3, "submitted"] }
+      assignee_id: null, progress: "open", stake: 10, hours: 70, sub: [5, "submitted"] },
+    { id: 7, component_id: 3, parent_id: null, title: "Arm reach and payload study", assignee_id: null, progress: "open", stake: 5, hours: 30, sub: [3, "submitted"] }
 ].map(function (t, i) {
     t.description = t.description || "";
     t.completed_at = t.completed_at || null;
+    t.hours = t.hours || null;
     t.position = i + 1;
     return t;
 });
@@ -151,7 +152,7 @@ var DEMO_INVESTMENTS = [
     { id: 3, component_id: 5, party_id: 5, kind: "asset", description: "CNC machining, 40 h", value: 32000, hours: null,
       return_kind: "in_kind", return_rate: null, return_terms: "First two production MD‑1 units at cost.", sub: [5] },
     { id: 4, component_id: 3, party_id: 4, kind: "time", description: "Evenings on the arm's kinematics", value: 45000, hours: 150,
-      return_kind: "revenue_share", return_rate: 1.5, return_terms: "1.5% of MD‑Arm revenue.", sub: [4, "submitted"] },
+      return_kind: "revenue_share", return_rate: 1.5, return_terms: "1.5% of MD‑Arm revenue.", sub: [4] },
     { id: 5, component_id: 2, party_id: 2, kind: "money", description: "Bridging loan", value: 60000, hours: null,
       return_kind: "repayment", return_rate: 8, return_terms: "Repaid within 18 months at 8% a year.", sub: [2] },
     { id: 6, component_id: 7, party_id: 3, kind: "money", description: "Community contribution", value: 2000, hours: null,
@@ -182,16 +183,16 @@ var DEMO_OFFERINGS = [
 ];
 
 /* Karoo bought 10% of MD-1's stake (0.3% of the company) two days after
-   it opened: the estimate (R498,000) × demand 0.98 — the company's first
-   purchase, so it set the value outright (R488,090) and MD-1's
+   it opened: the estimate (R543,000) × demand 0.98 — the company's first
+   purchase, so it set the value outright (R532,193) and MD-1's
    multiplier restarted at 1.1. Then 5% of MD-Arm's stake (0.125% of the
    company) at demand 0.87, two weeks after it opened: a small purchase
-   below demand, so it pulls the value down a little (R479,508). */
+   below demand, so it pulls the value down a little (R522,836). */
 var DEMO_PURCHASES = [
-    { id: 1, component_id: 2, offering_id: 1, party_id: 5, stake: 10, percent: 0.3, multiplier: 0.9801, value_before: 498000,
-      price: 1464.27, value_after: 488090, created_at: "2026-12-10T12:00:00Z" },
-    { id: 2, component_id: 3, offering_id: 2, party_id: 5, stake: 5, percent: 0.125, multiplier: 0.8677, value_before: 488090,
-      price: 529.39, value_after: 479508, created_at: "2026-12-15T12:00:00Z" }
+    { id: 1, component_id: 2, offering_id: 1, party_id: 5, stake: 10, percent: 0.3, multiplier: 0.9801, value_before: 543000,
+      price: 1596.58, value_after: 532193, created_at: "2026-12-10T12:00:00Z" },
+    { id: 2, component_id: 3, offering_id: 2, party_id: 5, stake: 5, percent: 0.125, multiplier: 0.8677, value_before: 532193,
+      price: 577.23, value_after: 522836, created_at: "2026-12-15T12:00:00Z" }
 ];
 
 /* Sipho puts his earned stake up for sale; no one has bought it yet,
@@ -213,8 +214,8 @@ var DEMO_TRANSFERS = [
     ["expense", 8500, 5, null, null, "2026-11-25", "Motors and drivers", null],
     ["revenue", 12000, null, 7, null, "2026-12-05", "Pilot site survey", null],
     ["levy", 1800, 7, null, null, "2026-12-05", "15% of Pilot site survey", ["transfers", 8]],
-    ["purchase", 1464.27, null, 2, 5, "2026-12-10", "10% of MD‑1 Mobile Base", ["purchases", 1]],
-    ["purchase", 529.39, null, 3, 5, "2026-12-15", "5% of MD‑Arm 6‑axis", ["purchases", 2]]
+    ["purchase", 1596.58, null, 2, 5, "2026-12-10", "10% of MD‑1 Mobile Base", ["purchases", 1]],
+    ["purchase", 577.23, null, 3, 5, "2026-12-15", "5% of MD‑Arm 6‑axis", ["purchases", 2]]
 ];
 
 /* Throw away every change and write the demo again (header button).

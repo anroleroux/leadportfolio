@@ -16,10 +16,12 @@ an ADR.
     Given a company valued by a sale, when it earns a lot of revenue or takes in a large
     investment, then its value reflects it. Today only sales move it.
 
-3. **The estimate ignores work done.**
-    Given a company built with time and no money, then its estimate reflects the
-    completed work. Today it is the R100,000 floor. (See "Estimating a company's value"
-    in the README.)
+3. **Work in the estimate is self-reported.**
+    Given task hours estimated by their submitter and time investments valued by their
+    investor, then inflated figures don't inflate the estimate. Today both count as
+    entered (scoring and acceptance are the only check), hours are estimates rather
+    than hours actually worked, and the hourly rate is an average of the company's own
+    position pay.
 
 4. **Tuning the demand multiplier.**
     Given real buying patterns, then the decay (1% a day), the step (×1.1), the floor

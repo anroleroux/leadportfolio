@@ -367,13 +367,16 @@ function forecastTable(f, years) {
                '<thead><tr><th>Year</th><th>Revenue</th><th>Cost</th><th>Profit</th></tr></thead>' +
                '<tbody>' + years.map(function (y) {
                    var planned = f && f.years.filter(function (x) { return x.year === y.year; })[0];
-                   return '<tr><td>' + esc(y.year) + (y.recorded !== null ? '<br><small class="row__sub">' + esc(money(Math.round(y.recorded))) +
-                              ' recorded' + (planned ? ', forecast ' + esc(money(Math.round(planned.revenue_likely))) : '') + '</small>' : '') + '</td>' +
+                   var rec = function (k, label) {
+                       return y["recorded_" + k] === null ? '' : '<br><small class="row__sub">' + esc(money(Math.round(y["recorded_" + k]))) + ' ' + label +
+                              (planned ? ' of ' + esc(money(Math.round(planned[k + "_likely"])) ) + ' forecast' : '') + '</small>';
+                   };
+                   return '<tr><td>' + esc(y.year) + rec("revenue", "earned") + rec("cost", "spent") + '</td>' +
                           cell(y, "revenue") + cell(y, "cost") + cell(y, "profit") + '</tr>';
                }).join("") + '</tbody>' +
            '</table>' +
-           '<p class="block__note">Likely case, with the low – high range beneath. Revenue recorded in the ledger replaces the forecast\'s: ' +
-               'all of it once a year is over, at least it this year.' + (f ? ' Forecast submitted by ' + esc(partyName(f.submitted_by)) + '.' : ' No forecast: only recorded revenue counts.') + '</p>';
+           '<p class="block__note">Likely case, with the low – high range beneath. Revenue and expenses recorded in the ledger replace the forecast\'s revenue and cost: ' +
+               'all of it once a year is over, at least it this year.' + (f ? ' Forecast submitted by ' + esc(partyName(f.submitted_by)) + '.' : ' No forecast: only what is recorded counts.') + '</p>';
 }
 
 /* The component's budget: its lines in the company ledger. The

@@ -104,12 +104,12 @@ function companyTemplate(state) {
                      '<p class="empty__text">An owner starts one by allocating part of their holding to it.</p></div>');
 }
 
-/* How revenue recorded since the latest purchase moved the value
+/* How revenue and expenses recorded since the latest purchase moved the value
    (escaped), or "" when none has. */
 function revenueNote(companyId, sale) {
-    var m = revenueMove(companyId, sale);
-    if (Math.round(m.after) === Math.round(m.before)) return ' No revenue recorded since has moved it.';
-    return ' Since then, revenue recorded against the forecasts moved the projected value from ' + esc(money(Math.round(m.before))) +
+    var m = ledgerMove(companyId, sale);
+    if (Math.round(m.after) === Math.round(m.before)) return ' Nothing recorded since has moved it.';
+    return ' Since then, revenue and expenses recorded against the forecasts moved the projected value from ' + esc(money(Math.round(m.before))) +
            ' to ' + esc(money(Math.round(m.after))) + ' (likely case), so the value moved ' +
            (m.proportional ? 'in proportion' : 'by the difference') + ': ' + esc(money(Math.round(sale.value))) + ' → ' +
            esc(money(Math.round(m.value))) + '.';
@@ -168,12 +168,12 @@ function projectionBlock(companyId, projected, isOwner) {
                '</table>' : '<p class="block__empty">No part has a forecast yet. Each product, service or project can carry its own ' +
                    'revenue and cost per year; they add up here.</p>') +
                '<p class="block__note">Each part\'s own profit per year (revenue − cost), discounted to today at ' + esc(rate) +
-                   '% a year — the further off, the less it counts — and added up. Revenue recorded in the ledger replaces the ' +
-                   'forecast\'s: a year that is over counts what was recorded, this year at least what is recorded so far. ' +
+                   '% a year — the further off, the less it counts — and added up. Revenue and expenses recorded in the ledger replace the ' +
+                   'forecast\'s revenue and cost: a year that is over counts what was recorded, this year at least what is recorded so far. ' +
                    (projected ? (latestSale(companyId)
                        ? 'It set the estimate until the first purchase; now purchases set the value (' + esc(money(Math.round(market))) +
-                         ', ' + esc(Math.round(market / Math.max(1, projected.likely) * 100)) + '% of the likely case), and revenue recorded ' +
-                         'since the latest one moves it in proportion to the projected value.'
+                         ', ' + esc(Math.round(market / Math.max(1, projected.likely) * 100)) + '% of the likely case), and revenue and expenses ' +
+                         'recorded since the latest one move it in proportion to the projected value.'
                        : 'It is the system\'s estimate of the company\'s value until the first purchase.')
                      : '') + '</p>' +
            '</section>';

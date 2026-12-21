@@ -14,11 +14,12 @@ an ADR.
 
 2. **Recorded money moves the value, but not all of it is recorded.**
     Given a company valued by a purchase, when it records revenue or expenses, then its
-    value moves in proportion to the projected value (ADR 0009). Still open: pay isn't
-    in the ledger, so a year that is over counts no pay as cost; an originator can
-    leave expenses unrecorded; and a projected value near zero at the latest purchase
-    makes the proportion swing hard. Money investments don't move the value, by
-    decision.
+    value moves in proportion to the projected value (ADR 0009). Still open: pay is
+    worked out from appointments at the position's current pay, not from what was
+    paid (pay isn't in the ledger), so a pay change re-prices past years; an
+    originator can leave expenses unrecorded; and a projected value near zero at the
+    latest purchase makes the proportion swing hard. Money investments don't move the
+    value, by decision.
 
 3. **Work in the estimate is self-reported.**
     Given task hours estimated by their submitter and time investments valued by their
@@ -110,7 +111,7 @@ an ADR.
 20. **Purchases and projections disagree.**
     Given purchases have valued the company at well under (or over) its likely
     projected value, then something reconciles the two. Today the projection is the
-    estimate only until the first purchase; after it, only recorded revenue and expenses carry
+    estimate only until the first purchase; after it, only recorded revenue, expenses and pay carry
     through, in proportion, and a better forecast moves nothing.
 
 21. **One discount rate for every part.**

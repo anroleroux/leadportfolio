@@ -18,7 +18,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 16;
+var DEMO_VERSION = 17;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 

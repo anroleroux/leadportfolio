@@ -371,11 +371,11 @@ function forecastTable(f, years) {
                        return y["recorded_" + k] === null ? '' : '<br><small class="row__sub">' + esc(money(Math.round(y["recorded_" + k]))) + ' ' + label +
                               (planned ? ' of ' + esc(money(Math.round(planned[k + "_likely"])) ) + ' forecast' : '') + '</small>';
                    };
-                   return '<tr><td>' + esc(y.year) + rec("revenue", "earned") + rec("cost", "spent") + '</td>' +
+                   return '<tr><td>' + esc(y.year) + rec("revenue", "earned") + rec("cost", y.recorded_pay ? "spent, " + money(Math.round(y.recorded_pay)) + " of it pay" : "spent") + '</td>' +
                           cell(y, "revenue") + cell(y, "cost") + cell(y, "profit") + '</tr>';
                }).join("") + '</tbody>' +
            '</table>' +
-           '<p class="block__note">Likely case, with the low – high range beneath. Revenue and expenses recorded in the ledger replace the forecast\'s revenue and cost: ' +
+           '<p class="block__note">Likely case, with the low – high range beneath. Revenue and expenses recorded in the ledger, and the pay of its positions, replace the forecast\'s revenue and cost: ' +
                'all of it once a year is over, at least it this year.' + (f ? ' Forecast submitted by ' + esc(partyName(f.submitted_by)) + '.' : ' No forecast: only what is recorded counts.') + '</p>';
 }
 

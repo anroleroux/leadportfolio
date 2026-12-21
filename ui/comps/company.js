@@ -109,7 +109,7 @@ function companyTemplate(state) {
 function revenueNote(companyId, sale) {
     var m = ledgerMove(companyId, sale);
     if (Math.round(m.after) === Math.round(m.before)) return ' Nothing recorded since has moved it.';
-    return ' Since then, revenue and expenses recorded against the forecasts moved the projected value from ' + esc(money(Math.round(m.before))) +
+    return ' Since then, revenue, expenses and pay recorded against the forecasts moved the projected value from ' + esc(money(Math.round(m.before))) +
            ' to ' + esc(money(Math.round(m.after))) + ' (likely case), so the value moved ' +
            (m.proportional ? 'in proportion' : 'by the difference') + ': ' + esc(money(Math.round(sale.value))) + ' → ' +
            esc(money(Math.round(m.value))) + '.';
@@ -168,11 +168,11 @@ function projectionBlock(companyId, projected, isOwner) {
                '</table>' : '<p class="block__empty">No part has a forecast yet. Each product, service or project can carry its own ' +
                    'revenue and cost per year; they add up here.</p>') +
                '<p class="block__note">Each part\'s own profit per year (revenue − cost), discounted to today at ' + esc(rate) +
-                   '% a year — the further off, the less it counts — and added up. Revenue and expenses recorded in the ledger replace the ' +
+                   '% a year — the further off, the less it counts — and added up. Revenue and expenses recorded in the ledger, and positions\' pay, replace the ' +
                    'forecast\'s revenue and cost: a year that is over counts what was recorded, this year at least what is recorded so far. ' +
                    (projected ? (latestSale(companyId)
                        ? 'It set the estimate until the first purchase; now purchases set the value (' + esc(money(Math.round(market))) +
-                         ', ' + esc(Math.round(market / Math.max(1, projected.likely) * 100)) + '% of the likely case), and revenue and expenses ' +
+                         ', ' + esc(Math.round(market / Math.max(1, projected.likely) * 100)) + '% of the likely case), and revenue, expenses and pay ' +
                          'recorded since the latest one move it in proportion to the projected value.'
                        : 'It is the system\'s estimate of the company\'s value until the first purchase.')
                      : '') + '</p>' +

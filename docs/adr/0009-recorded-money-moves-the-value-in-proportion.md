@@ -1,4 +1,4 @@
-# Recorded revenue and expenses move the value in proportion to the projected value
+# Recorded revenue, expenses and pay move the value in proportion to the projected value
 
 _Refines ADRs 0007 and 0008._
 
@@ -9,12 +9,14 @@ last purchase.
 
 Now what is recorded in the ledger replaces the forecast for its part and year: its
 `revenue` transfers the forecast's revenue, its `expense` transfers the forecast's
-cost — all of it once a year is over, at least it in the current year. The value moves
+cost, together with the pay of its positions (worked out from appointments, since pay
+isn't in the ledger yet: monthly pay for the days held) — all of it once a year is over,
+at least it in the current year. The value moves
 in proportion to the projected value: the latest purchase's value × the projected value
 with everything recorded ÷ the projected value with only what was recorded up to that
 purchase (likely case). Both sides use today's forecasts and the purchase's year as the
 base, so neither a changed forecast nor the passing of time moves the value: only what
-is recorded. Earning more or spending less than forecast lifts it; earning less or
+is recorded, and pay as it builds up. Earning more or spending less than forecast lifts it; earning less or
 spending more lowers it. The next purchase starts from the moved value.
 
 Money investments (loans, revenue-share funding) don't move the value: they are owed
@@ -30,6 +32,8 @@ company.
   money the company was already expected to earn.
 - **Revenue only, costs as forecast** — rejected: a part that sells as planned but
   overspends would keep its value.
+- **Expenses without pay** — rejected: a year that is over would count no salaries,
+  so finished years would look more profitable than they were.
 - **Let money investments add their amount** — rejected: a loan isn't worth more to
   the owners than it costs them.
 - **Use the forecasts as they were at the purchase** — rejected: forecasts accepted
@@ -40,5 +44,7 @@ company.
 
 - When the projected value at the latest purchase is zero or below, the value moves by
   the difference in rand instead, since a proportion means nothing there.
-- Pay isn't in the ledger yet, so a year that is over counts no pay as cost.
+- Pay is counted at each position's current pay; once pay goes through the ledger,
+  that replaces it. Pay builds up daily, so the value of a company with paid
+  positions drifts down a little each day unless revenue comes in.
 - The value is worked out on read, once per change to storage.

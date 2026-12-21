@@ -680,17 +680,40 @@ function recordedByYear(componentId, kind, atIso) {
     return out;
 }
 
+/* Pay on a component's positions, per calendar year, up to a moment:
+   each accepted appointment's monthly pay (its position's current
+   version) for the days it was held — from starts_on to ends_on, or to
+   the moment while it is open. Pay isn't in the ledger yet, so it is
+   worked out from the appointments. */
+function payByYear(componentId, atIso) {
+    var out = {}, until = new Date(atIso.slice(0, 10) + "T00:00:00Z");
+    loadLocal("appointments").filter(isAccepted).forEach(function (a) {
+        var p = rowById("positions", currentId("positions", a.position_id));
+        if (!p || currentId("components", p.component_id) !== componentId) return;
+        var from = new Date(a.starts_on + "T00:00:00Z"), to = a.ends_on ? new Date(a.ends_on + "T00:00:00Z") : until;
+        if (to > until) to = until;
+        var perDay = monthlyPay(p) * 12 / 365;
+        for (var y = from.getUTCFullYear(); y <= to.getUTCFullYear(); y++) {
+            var start = Math.max(from, Date.UTC(y, 0, 1)), end = Math.min(to, Date.UTC(y + 1, 0, 1));
+            if (end > start) out[y] = (out[y] || 0) + (end - start) / 864e5 * perDay;
+        }
+    });
+    return out;
+}
+
 /* A component's years as they stand at a moment: its forecast, with
-   the revenue and expenses recorded in the ledger in place of the
-   forecast's revenue and cost. A year that is over counts what was
+   the revenue and expenses recorded in the ledger — and the pay of its
+   positions — in place of the forecast's revenue and cost. A year that is over counts what was
    recorded, in every case (nothing recorded is nothing earned, or
    spent); the current year counts at least what is recorded so far. A
    year with records but no forecast counts just those. Each row has
-   `recorded_revenue` and `recorded_cost`: the ledger's that year, or
-   null when it has none. */
+   `recorded_revenue` and `recorded_cost` (expenses and pay), or null
+   when it has none, and `recorded_pay`, the pay within that cost. */
 function actualYears(componentId, forecast, atIso) {
     var now = yearOf(atIso), rows = {};
+    var pay = payByYear(componentId, atIso);
     var actual = { revenue: recordedByYear(componentId, "revenue", atIso), cost: recordedByYear(componentId, "expense", atIso) };
+    Object.keys(pay).forEach(function (y) { actual.cost[y] = (actual.cost[y] || 0) + pay[y]; });
     ((forecast && forecast.years) || []).forEach(function (y) {
         var r = {};
         Object.keys(y).forEach(function (k) { r[k] = y[k]; });
@@ -707,6 +730,7 @@ function actualYears(componentId, forecast, atIso) {
             SCENARIOS.forEach(function (s) { r[k + "_" + s] = y < now ? a : Math.max(r[k + "_" + s], a); });
             r["recorded_" + k] = actual[k][y] === undefined ? null : a;
         });
+        r.recorded_pay = pay[y] || 0;
         return r;
     });
 }

@@ -40,7 +40,7 @@ function queueItem(item) {
                '</div>' +
                '<div class="qitem__main">' +
                    '<p class="qitem__kind">' + esc(row.replaces_id ? "Change to " + MODEL_LABELS[model].toLowerCase() : MODEL_LABELS[model]) +
-                       (where && ["components", "originations", "offerings"].indexOf(model) === -1 ? ' · on ' + esc(where.name) : '') +
+                       (where && ["components", "originations", "offerings", "forecasts"].indexOf(model) === -1 ? ' · on ' + esc(where.name) : '') +
                        (model === "components" && where && !row.replaces_id ? ' · under ' + esc(where.name) : '') + '</p>' +
                    '<p class="qitem__title">' + esc(submissionTitle(model, row)) + '</p>' +
                    (row.replaces_id ? changeList(model, row) : '<p class="qitem__text">' + esc(submissionDetail(model, row)) + '</p>') +
@@ -66,6 +66,7 @@ function submissionTitle(model, row) {
     if (model === "offerings") return "Open " + componentById(currentId("components", row.component_id)).name + " to investors";
     if (model === "positions") return row.title;
     if (model === "tasks") return row.title;
+    if (model === "forecasts") return "Forecast for " + componentById(currentId("components", row.component_id)).name;
     if (model === "appointments") {
         var p = rowById("positions", currentId("positions", row.position_id));
         return partyName(row.party_id) + " → " + (p ? p.title : "position");
@@ -88,12 +89,41 @@ function submissionDetail(model, row) {
                                       (row.openings === 1 ? "" : "s") + (row.description ? " — " + row.description : "");
     if (model === "tasks") return "Stake " + pct(row.stake || 0) + (row.description ? " — " + row.description : "");
     if (model === "appointments") return "From " + row.starts_on;
+    if (model === "forecasts") return forecastSummary(row);
     return row.kind + " — " + row.description + " · " + returnLine(row) + (row.return_terms ? " — " + row.return_terms : "");
+}
+
+/* A forecast in one line: its years and what they are worth today. */
+function forecastSummary(f) {
+    var co = rootOf(currentId("components", f.component_id)).company_id, pv = presentValue(f, discountRate(co));
+    var years = f.years.map(function (y) { return y.year; });
+    return (years.length ? years[0] + "–" + years[years.length - 1] : "No years") + " · worth " + money(Math.round(pv.likely)) +
+           " today (likely; " + money(Math.round(pv.low)) + " – " + money(Math.round(pv.high)) + ")";
+}
+
+/* A forecast change: each year's likely profit, then the value today. */
+function forecastChange(row, was) {
+    var co = rootOf(currentId("components", row.component_id)).company_id, rate = discountRate(co);
+    var profit = function (f, year) {
+        var y = (f.years || []).filter(function (x) { return x.year === year; })[0];
+        return y ? money(Math.round(yearProfit(y, "likely"))) : "—";
+    };
+    var years = (was.years || []).concat(row.years).map(function (y) { return y.year; })
+        .filter(function (y, i, all) { return all.indexOf(y) === i; }).sort();
+    var lines = years.filter(function (y) { return profit(was, y) !== profit(row, y); }).map(function (y) {
+        return '<li><span class="change__field">' + esc(y) + ' profit</span> <del>' + esc(profit(was, y)) + '</del> → <ins>' + esc(profit(row, y)) + '</ins></li>';
+    });
+    var a = presentValue(was, rate), b = presentValue(row, rate);
+    lines.push('<li><span class="change__field">worth today</span> <del>' + esc(money(Math.round(a.likely))) + '</del> → <ins>' +
+               esc(money(Math.round(b.likely))) + '</ins> <span class="row__sub">(likely; low ' + esc(money(Math.round(b.low))) +
+               ', high ' + esc(money(Math.round(b.high))) + ')</span></li>');
+    return '<ul class="change">' + lines.join("") + '</ul>';
 }
 
 /* What a replacement changes, field by field. */
 function changeList(model, row) {
     var was = rowById(model, row.replaces_id) || {};
+    if (model === "forecasts") return forecastChange(row, was);
     var lines = (CHANGEABLE[model] || []).filter(function (k) { return was[k] !== row[k]; }).map(function (k) {
         var show = function (v) { return k === "pay" ? money(v) : k === "kind" ? KIND_LABELS[v] : k === "stake" ? pct(v) : v; };
         return '<li><span class="change__field">' + esc(k.replace("_", " ")) + '</span> ' +

@@ -91,9 +91,35 @@ an ADR.
     Given any series of allocations, purchases, sales, buy-backs and completed tasks,
     then the company's ownership adds up to exactly 100%, despite rounding.
 
+## Projections
+
+18. **Nothing after the last forecast year.**
+    Given a product that keeps earning after its five forecast years, then its value
+    after them counts (a terminal value). Today the projection stops at the last year,
+    so long-lived products are undervalued.
+
+19. **Forecasts are guesses, checked only by scores.**
+    Given an optimistic forecast, then the projected value doesn't simply follow it.
+    Today the approver's acceptance and others' scores are the only check; nothing yet
+    compares a forecast with the revenue and costs that later reach the ledger.
+
+20. **Purchases and projections disagree.**
+    Given purchases have valued the company at well under (or over) its likely
+    projected value, then something reconciles the two. Today the projection is the
+    estimate only until the first purchase, and is shown beside the value after it.
+
+21. **One discount rate for every part.**
+    Given a proven service and an untried product in one company, then the riskier
+    part's profit is marked down more. Today one rate applies to all, and changing it
+    re-prices past estimates too.
+
+22. **Shared costs counted twice, or not at all.**
+    Given a project that builds a product, then its cost is in one forecast only.
+    Today each part forecasts its own figures and nothing checks the split.
+
 ## Later
 
-18. **Pay through the ledger.** Not now, by decision: pay per month is shown beside the
+23. **Pay through the ledger.** Not now, by decision: pay per month is shown beside the
     budget.
-19. **Two buyers at once.** Online, when two investors buy the last of what is open
+24. **Two buyers at once.** Online, when two investors buy the last of what is open
     or the same sale at the same moment, then only one purchase goes through.

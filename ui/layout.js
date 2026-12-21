@@ -44,7 +44,7 @@ function nextLocalId(model) {
    …) are not rewritten either; they are followed to the current
    version with currentId() when read. */
 
-var SUBMISSION_MODELS = ["components", "originations", "offerings", "positions", "appointments", "tasks", "investments"];
+var SUBMISSION_MODELS = ["components", "originations", "offerings", "positions", "appointments", "tasks", "investments", "forecasts"];
 
 function byPosition(a, b) { return a.position - b.position; }
 function isAccepted(row) { return row.status === "accepted"; }
@@ -142,7 +142,7 @@ function pendingSubmissions(rootId) {
     var all = loadLocal("components").filter(function (c) {
         return c.parent_id !== null && rootOf(c.id) && rootOf(c.id).id === rootId;
     }).map(function (r) { return { model: "components", row: r }; });
-    ["positions", "tasks", "investments", "offerings"].forEach(function (m) {
+    ["positions", "tasks", "investments", "offerings", "forecasts"].forEach(function (m) {
         rowsInPortfolio(m, rootId).forEach(function (r) { all.push({ model: m, row: r }); });
     });
     appointmentsInPortfolio(rootId).forEach(function (r) { all.push({ model: "appointments", row: r }); });
@@ -495,7 +495,10 @@ function hourlyRate(companyId) {
      in a paid position is left out — its pay came from money already
      counted);
    - the last 12 months' revenue × REVENUE_MULTIPLE;
-   never below ESTIMATE_FLOOR. Returns the parts. */
+   never below ESTIMATE_FLOOR. Once any part has an accepted forecast,
+   the estimate is the likely case of the projected value instead
+   (`projectValue`), still never below ESTIMATE_FLOOR; the cost-based
+   parts are returned for reference either way. */
 function estimateValue(companyId, atIso) {
     var at = atIso || nowIso(), day = at.slice(0, 10);
     var since = new Date(new Date(at) - 365 * 864e5).toISOString().slice(0, 10), invested = 0, revenue = 0;
@@ -513,8 +516,10 @@ function estimateValue(companyId, atIso) {
                !heldPositionOn(t.assignee_id, currentId("components", t.component_id), t.completed_at);
     }).reduce(function (sum, t) { return sum + t.hours; }, 0);
     var rate = hourlyRate(companyId), work = hours * rate;
-    var total = invested + time + work + revenue * REVENUE_MULTIPLE;
-    return { invested: invested, time: time, hours: hours, rate: rate, work: work, revenue: revenue,
+    var cost = invested + time + work + revenue * REVENUE_MULTIPLE;
+    var projected = projectValue(companyId, at), total = projected ? projected.likely : cost;
+    return { invested: invested, time: time, hours: hours, rate: rate, work: work, revenue: revenue, cost: cost,
+             projected: projected, method: projected ? "projected" : "cost",
              value: Math.max(ESTIMATE_FLOOR, total), floored: total < ESTIMATE_FLOOR };
 }
 
@@ -617,6 +622,92 @@ function multiplierText(m) { return (Math.round(m * 100) / 100).toFixed(2); }
 /* What a percent of a company is worth at its latest sale. */
 function worth(companyId, pct) {
     return shareValue(companyId) * pct / 100;
+}
+
+/* ---- Projections ----
+   Any component may carry a forecast: its own revenue and cost for
+   each coming year, in a low, likely and high case — guessed bottom-up,
+   part by part, and replaced by better guesses as real figures come in.
+   Each future year's profit (revenue − cost) is discounted back to
+   today at the company's discount rate, so far-off and uncertain profit
+   counts for less. A component's projected value is its own plus
+   everything below it; the company's is the sum of its portfolios'. */
+
+var SCENARIOS = ["low", "likely", "high"];
+var SCENARIO_LABELS = { low: "Low", likely: "Likely", high: "High" };
+var DEFAULT_DISCOUNT_RATE = 40;   /* percent a year; early-stage projections carry a lot of risk */
+var FORECAST_YEARS = 5;           /* rows the forecast form offers */
+
+/* How much a year's wait marks future money down, in percent — the
+   seam for a better rate. Now: the company's own, else the default. */
+function discountRate(companyId) {
+    var co = companyById(companyId);
+    return co && typeof co.discount_rate === "number" ? co.discount_rate : DEFAULT_DISCOUNT_RATE;
+}
+
+/* A component's forecast as of a moment (default now): the accepted
+   one, or at a past moment the latest accepted by then. */
+function forecastOf(componentId, atIso) {
+    var mine = rowsOn("forecasts", componentId);
+    if (!atIso) return mine.filter(isAccepted)[0] || null;
+    return mine.filter(function (f) { return (f.status === "accepted" || f.status === "superseded") && f.accepted_at <= atIso; })
+        .sort(function (a, b) { return a.accepted_at < b.accepted_at ? 1 : -1; })[0] || null;
+}
+
+function yearProfit(y, scenario) {
+    return (y["revenue_" + scenario] || 0) - (y["cost_" + scenario] || 0);
+}
+
+/* One forecast's profit, discounted to today: { low, likely, high }.
+   This year counts in full, next year ÷ (1 + rate), the year after
+   ÷ (1 + rate)², …; years already past are left out (their money is in
+   the ledger). */
+function presentValue(forecast, rate, atIso) {
+    var now = new Date(atIso || nowIso()).getUTCFullYear(), out = { low: 0, likely: 0, high: 0 };
+    (forecast.years || []).forEach(function (y) {
+        if (y.year < now) return;
+        var factor = Math.pow(1 + rate / 100, y.year - now);
+        SCENARIOS.forEach(function (s) { out[s] += yearProfit(y, s) / factor; });
+    });
+    return out;
+}
+
+/* A component's projected value: its own forecast's present value plus
+   its accepted children's, as { low, likely, high, own, forecasts }
+   (own: its own forecast's part, or null; forecasts: how many count). */
+function projectComponent(componentId, atIso) {
+    var c = componentById(componentId), rate = discountRate(rootOf(componentId).company_id);
+    var f = forecastOf(componentId, atIso), own = f ? presentValue(f, rate, atIso) : null;
+    var out = { low: 0, likely: 0, high: 0, own: own, forecasts: f ? 1 : 0 };
+    if (own) SCENARIOS.forEach(function (s) { out[s] += own[s]; });
+    childrenOf(c.id).filter(isAccepted).forEach(function (k) {
+        var sub = projectComponent(k.id, atIso);
+        SCENARIOS.forEach(function (s) { out[s] += sub[s]; });
+        out.forecasts += sub.forecasts;
+    });
+    return out;
+}
+
+/* The company's projected value as of a moment, or null while no part
+   has a forecast — the seam for a better projection. Now: the sum of
+   its portfolios' projected values. */
+function projectValue(companyId, atIso) {
+    var out = { low: 0, likely: 0, high: 0, forecasts: 0, rate: discountRate(companyId) };
+    portfolios(companyId).filter(isAccepted).forEach(function (r) {
+        var p = projectComponent(r.id, atIso);
+        SCENARIOS.forEach(function (s) { out[s] += p[s]; });
+        out.forecasts += p.forecasts;
+    });
+    return out.forecasts ? out : null;
+}
+
+/* An owner sets the company's discount rate. Not a submission: the
+   company isn't in any portfolio's approver chain. */
+function setDiscountRate(companyId, rate) {
+    var own = (ownershipOf(companyId)[actingPartyId()] || {}).direct || 0;
+    if (!(own > 0.00001) || !(rate >= 0) || rate > 1000) return;
+    updateRow("companies", companyId, { discount_rate: rate });
+    refresh();
 }
 
 /* ---- Budgets ----
@@ -782,6 +873,10 @@ function acceptBlocker(model, row) {
     if (model === "offerings" && originatorOf(currentId("components", row.component_id)) !== row.submitted_by) {
         return "Only the originator holding it can open it to investors";
     }
+    if (model === "forecasts") {
+        var current = forecastOf(currentId("components", row.component_id));
+        if (current && current.id !== row.replaces_id) return "Already has a forecast: suggest a change to it instead";
+    }
     if (model === "offerings") {
         var open = offeringOf(currentId("components", row.component_id));
         if (open && open.id !== row.replaces_id) return "Already open to investors: suggest a change to how much is open instead";
@@ -870,15 +965,16 @@ function refresh() {
 
 var CURRENCY = "R";  /* South African rand */
 
-/* R250,000: thousands grouped, cents only when there are some. */
+/* R250,000: thousands grouped, cents only when there are some; −R5,000 below zero. */
 function money(amount) {
-    return CURRENCY + Number(amount).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ",").replace(/\.00$/, "");
+    var n = Number(amount);
+    return (n < 0 ? "−" : "") + CURRENCY + Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ",").replace(/\.00$/, "");
 }
 
 var KIND_LABELS = { portfolio: "Portfolio", program: "Program", project: "Project", product: "Product",
                     service: "Service", capability: "Business capability" };
 var MODEL_LABELS = { components: "Component", originations: "Originator", offerings: "Offering", positions: "Position", appointments: "Appointment",
-                     tasks: "Task", investments: "Investment" };
+                     tasks: "Task", investments: "Investment", forecasts: "Forecast" };
 var RETURN_LABELS = { none: "No return", repayment: "Repayment", revenue_share: "Revenue share",
                       in_kind: "In kind" };
 var PROGRESS_LABELS = { open: "Open", in_progress: "In progress", done: "Done" };

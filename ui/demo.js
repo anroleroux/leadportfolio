@@ -7,7 +7,9 @@
    originator, and splits that stake over its parts. Pieter has become
    originator of the prototype project and Lerato is applying for the
    arm. Karoo bought part of the MD‑1's stake, which values the
-   company; money moves through one ledger. So a visitor lands on a
+   company; money moves through one ledger. The products, the
+   integration service and the prototype carry forecasts, which add up
+   to the company's projected value. So a visitor lands on a
    populated app. All models are rewritten whenever DEMO_VERSION
    changes, so an edit here reaches browsers that already hold an
    older copy. Keep the rows in step with the README's Models section.
@@ -16,7 +18,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 13;
+var DEMO_VERSION = 14;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -161,7 +163,7 @@ var DEMO_INVESTMENTS = [
 
 var DEMO_COMPANIES = [
     { id: 1, slug: "nkosi-robotics", name: "Nkosi Robotics",
-      summary: "Robots for small and medium workshops, farms and warehouses." }
+      summary: "Robots for small and medium workshops, farms and warehouses.", discount_rate: 40 }
 ];
 
 /* The founder owns the whole company; 10% of it is allocated to the
@@ -193,6 +195,45 @@ var DEMO_PURCHASES = [
       price: 1596.58, value_after: 532193, created_at: "2026-12-10T12:00:00Z" },
     { id: 2, component_id: 3, offering_id: 2, party_id: 5, stake: 5, percent: 0.125, multiplier: 0.8677, value_before: 532193,
       price: 577.23, value_after: 522836, created_at: "2026-12-15T12:00:00Z" }
+];
+
+/* Forecasts: each part's own revenue and cost per year, [low, likely,
+   high] — low is the pessimistic case. Accepted on 2026-12-16, after
+   both purchases, so the estimate those purchases started from is
+   unchanged. Karoo suggests a more optimistic MD‑1 forecast. */
+function demoYear(year, revenue, cost) {
+    return { year: year, revenue_low: revenue[0], revenue_likely: revenue[1], revenue_high: revenue[2],
+             cost_low: cost[0], cost_likely: cost[1], cost_high: cost[2] };
+}
+
+var DEMO_FORECAST_AT = "2026-12-16T09:00:00Z";
+
+var DEMO_FORECASTS = [
+    { id: 1, component_id: 2, sub: [1], at: DEMO_FORECAST_AT, years: [                 // MD-1 Mobile Base
+        demoYear(2027, [270000, 540000, 810000], [660000, 620000, 700000]),
+        demoYear(2028, [810000, 1620000, 2430000], [1100000, 1250000, 1600000]),
+        demoYear(2029, [1350000, 2700000, 4050000], [1400000, 1900000, 2500000]),
+        demoYear(2030, [1800000, 3600000, 5400000], [1700000, 2450000, 3200000]),
+        demoYear(2031, [2250000, 4500000, 6750000], [2000000, 3000000, 3900000])] },
+    { id: 2, component_id: 3, sub: [3], at: DEMO_FORECAST_AT, years: [                 // MD-Arm, sells from 2028
+        demoYear(2028, [150000, 400000, 700000], [600000, 650000, 750000]),
+        demoYear(2029, [500000, 1200000, 2000000], [800000, 1000000, 1300000]),
+        demoYear(2030, [900000, 2000000, 3200000], [1000000, 1400000, 1900000]),
+        demoYear(2031, [1300000, 2800000, 4400000], [1200000, 1800000, 2400000])] },
+    { id: 3, component_id: 7, sub: [3], at: DEMO_FORECAST_AT, years: [                 // Integration support
+        demoYear(2027, [90000, 180000, 270000], [90000, 120000, 160000]),
+        demoYear(2028, [180000, 360000, 540000], [150000, 230000, 310000]),
+        demoYear(2029, [270000, 540000, 810000], [210000, 330000, 450000]),
+        demoYear(2030, [360000, 720000, 1080000], [260000, 430000, 600000]),
+        demoYear(2031, [450000, 900000, 1350000], [310000, 520000, 740000])] },
+    { id: 4, component_id: 5, sub: [2], at: DEMO_FORECAST_AT, years: [                 // the prototype: cost only
+        demoYear(2027, [0, 0, 0], [600000, 480000, 420000])] },
+    { id: 5, component_id: 2, sub: [5, "submitted", 1], years: [                       // Karoo: MD-1 sells faster
+        demoYear(2027, [400000, 650000, 900000], [680000, 640000, 720000]),
+        demoYear(2028, [1000000, 1950000, 2900000], [1150000, 1350000, 1700000]),
+        demoYear(2029, [1600000, 3250000, 4800000], [1500000, 2100000, 2800000]),
+        demoYear(2030, [2200000, 4300000, 6400000], [1850000, 2700000, 3600000]),
+        demoYear(2031, [2700000, 5400000, 8100000], [2200000, 3300000, 4400000])] }
 ];
 
 /* Sipho puts his earned stake up for sale; no one has bought it yet,
@@ -239,7 +280,7 @@ function seedDemo() {
         return { id: p.id, name: p.name, kind: p.kind, created_at: DEMO_AT };
     }));
     saveLocal("companies", DEMO_COMPANIES.map(function (c) {
-        return { id: c.id, slug: c.slug, name: c.name, summary: c.summary, created_at: DEMO_AT };
+        return { id: c.id, slug: c.slug, name: c.name, summary: c.summary, discount_rate: c.discount_rate, created_at: DEMO_AT };
     }));
     saveLocal("holdings", DEMO_HOLDINGS.map(function (h) {
         return { id: h.id, company_id: h.company_id, party_id: h.party_id, percent: h.percent, created_at: DEMO_AT };
@@ -251,6 +292,7 @@ function seedDemo() {
     saveLocal("tasks", demoRows("tasks", DEMO_TASKS, { created_at: DEMO_AT }));
     saveLocal("investments", demoRows("investments", DEMO_INVESTMENTS, { created_at: DEMO_AT }));
     saveLocal("offerings", demoRows("offerings", DEMO_OFFERINGS, { created_at: DEMO_AT }));
+    saveLocal("forecasts", demoRows("forecasts", DEMO_FORECASTS, { created_at: DEMO_AT }));
     saveLocal("purchases", DEMO_PURCHASES);
     saveLocal("sales", DEMO_SALES);
     saveLocal("transfers", DEMO_TRANSFERS.map(function (t, i) {

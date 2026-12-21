@@ -10,7 +10,9 @@ a company's value at the start — from the **forecasts** of its parts
 (each part's revenue and cost per year in a low, likely and high case,
 discounted to today and added up), or, before any, from the money, time
 and work put in; its first purchase is the ground truth,
-and every later one moves the value by its demand and size. Originators
+every later one moves the value by its demand and size, and revenue
+recorded since the latest purchase moves it in proportion to the
+projected value it adds. Originators
 **open** part of a component's stake to investors — at most a third of it
 bought at a time — and it sells at the company's value × that component's
 **demand multiplier**, falling each day no one buys and rising when they do.
@@ -84,7 +86,8 @@ bodies plugs a mechanism in (see `docs/adr/`):
 | `projectValue(companyId, at)` → { low, likely, high, forecasts, rate } \| null | every accepted forecast's profit per future year ÷ (1 + `discountRate`) ^ years from now, added up over the parts; null while no part has one |
 | `discountRate(companyId)` → percent | the company's `discount_rate`, else 40 |
 | `hourlyRate(companyId)` → rand | the average monthly pay of the company's accepted positions ÷ 173.3 h; R200 while it has none |
-| `shareValue(companyId)` → rand | the latest sale's implied value, else the estimate |
+| `shareValue(companyId)` → rand | the latest purchase's value moved by `revenueMove`, else the estimate |
+| `revenueMove(companyId, sale, at)` → { value, before, after, … } | the latest purchase's value × the projected value with all recorded revenue ÷ the projected value with the revenue recorded up to that purchase (likely case; today's forecasts, discounted to the purchase's year); by the difference in rand while the latter isn't above zero |
 | `demandMultiplier(componentId, at)` → number | 1 when opened; × 1.1 with each purchase (restarting at 1.1 after the company's first); × 0.99 per day without one, never below 0.25 |
 | `valueAfter(before, multiplier, percent, isFirst)` → rand | the first purchase: before × multiplier; later: before × multiplier ^ min(1, percent ÷ 1%) |
 | `maxPurchase(componentId)` → percent | a third of what is open: the most one purchase may take |
@@ -373,6 +376,15 @@ steps up.
    open on the component, so no investor buys everything at once.
 6. **Sales between owners and buy-backs** go at the company value (no
    multiplier) and don't move it: they aren't tied to one component.
+7. **Revenue moves the value** after the latest purchase (`revenueMove`):
+   recorded revenue replaces the forecast's (see "Projected value"), and
+   the value moves in proportion to the projected value — beat the
+   forecasts and it rises, fall short and it falls. Only today's
+   forecasts count on both sides and both are discounted to the
+   purchase's year, so a changed forecast or the passing of time doesn't
+   move it, only revenue. The next purchase starts from the moved value.
+   **Money investments don't move it**: a loan or revenue-share funding
+   is owed back; ownership is bought through purchases, at their price.
 
 So a part nobody wants gets cheaper every day until someone buys — and
 that purchase pulls the company's value down a little; a part in demand
@@ -382,8 +394,8 @@ costs more with each purchase, and each purchase lifts the value.
 
 What `estimateValue` does now, and where it could go (pick one, or blend
 them, behind the same function). Either way it is the value until the
-company's first purchase; after that it is shown beside the value
-purchases set, as a check on it.
+company's first purchase; after that purchases set the value and
+revenue moves it (see "Pricing").
 
 - **Now, once any part has an accepted forecast — projected profit**:
   the likely case of the projected value (see "Projected value"), at
@@ -430,7 +442,14 @@ A forecast year's **profit** is its revenue − cost, in each case. Each
 profit is **discounted** to today: this year's counts in full, next year's
 ÷ (1 + rate), the year after ÷ (1 + rate)², … at the company's
 `discount_rate` — so at 40%, R140 next year is worth R100 today. Years
-already past are left out (their money is in the ledger). A component's
+before the base year are left out.
+
+**Recorded revenue replaces the forecast's**: the `revenue` transfers to a
+component in a calendar year take the place of its forecast revenue for
+that year, in every case — all of it once the year is over (nothing
+recorded is nothing earned), at least it in the current year. A year with
+revenue and no forecast counts that revenue at no cost. Costs stay as
+forecast. A component's
 projected value is its own forecast's plus its accepted children's; the
 company's is the sum of its portfolios'. All three cases are shown; the
 likely one is the estimate. Changing the discount rate re-prices every
@@ -593,7 +612,8 @@ mechanism can recombine them later. Scores are anonymous to other parties:
   transfers into it less transfers out of it. Pay isn't in the ledger yet:
   the screens show **pay / month** (weekly pay × 52 / 12) beside it.
 - **Value** of a company (`shareValue`) = the latest purchase's
-  `value_after`; before the first purchase, the estimate.
+  `value_after`, moved by the revenue recorded since (`revenueMove`);
+  before the first purchase, the estimate.
 - **Projected value** of a component (its own forecast and everything
   below it) and of the company, in each case — see "Projected value".
 - **Demand multiplier** of a component open to investors — see "Pricing".
@@ -630,8 +650,10 @@ prototype's cost, adding up in 2026 to a projected value of R1,277,890
 likely (−R1,057,934 low, R3,374,844 high) at the company's 40% discount
 rate, Karoo suggests a more optimistic MD‑1 forecast, and the
 ledger holds
-investments, a grant, a service payment, an expense and a revenue with its
-levy. Seven more parties (Naledi Khumalo, Johan Botha, Ayesha Patel,
+investments, a grant, a service payment, an expense and two revenues with
+their levies — the second, the first pilot MD‑1 sold (R95,000 on
+2026-12-18, after the latest purchase), lifts the projected value from
+R1,289,890 to R1,384,890 and so the value from R522,836 to R561,343. Seven more parties (Naledi Khumalo, Johan Botha, Ayesha Patel,
 Mandla Zulu, Riaan Smit, Fynbos Capital, Ubuntu Makers Co-op) have nothing
 yet, to test with — reseeding whenever `DEMO_VERSION` changes
 (stored under `demo_version`).

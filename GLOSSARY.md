@@ -79,11 +79,11 @@ How much a year's wait marks future profit down, set per company by its owners; 
 _Avoid_: Interest rate, hurdle rate
 
 **Projected value**:
-Every forecast's profit per future year, discounted to today and added up: a component's own and its parts', and the company's over its portfolios. Its likely case is the estimate once any part has a forecast.
+Every forecast's profit per year — with the revenue recorded in the ledger in place of the forecast's — discounted to today and added up: a component's own and its parts', and the company's over its portfolios. Its likely case is the estimate once any part has a forecast.
 _Avoid_: Valuation, DCF
 
 **Value**:
-What a company is worth: its estimate until the first purchase, which sets it outright; then moved by each purchase's demand multiplier and size. It prices every holding and stake.
+What a company is worth: its estimate until the first purchase, which sets it outright; then moved by each purchase's demand multiplier and size, and by revenue recorded since the latest purchase, in proportion to the projected value it adds. It prices every holding and stake.
 _Avoid_: Valuation (no one records it), share price, market cap
 
 ## Portfolio structure

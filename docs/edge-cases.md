@@ -12,9 +12,13 @@ an ADR.
     (× 0.3 ^ 0.001). Still open: the company's *first* purchase sets the value outright,
     however small it is.
 
-2. **The value after the first sale ignores new money and revenue.**
-    Given a company valued by a sale, when it earns a lot of revenue or takes in a large
-    investment, then its value reflects it. Today only sales move it.
+2. **Revenue moves the value; costs don't.**
+    Given a company valued by a purchase, when it records revenue, then its value moves
+    in proportion to the projected value (ADR 0009). Still open: recorded expenses don't
+    replace forecast costs, so a part that sells as planned but overspends keeps its
+    value; revenue in a year with no forecast counts as pure profit; and a projected
+    value near zero at the latest purchase makes the proportion swing hard. Money
+    investments don't move the value, by decision.
 
 3. **Work in the estimate is self-reported.**
     Given task hours estimated by their submitter and time investments valued by their
@@ -106,7 +110,8 @@ an ADR.
 20. **Purchases and projections disagree.**
     Given purchases have valued the company at well under (or over) its likely
     projected value, then something reconciles the two. Today the projection is the
-    estimate only until the first purchase, and is shown beside the value after it.
+    estimate only until the first purchase; after it, only recorded revenue carries
+    through, in proportion, and a better forecast moves nothing.
 
 21. **One discount rate for every part.**
     Given a proven service and an untried product in one company, then the riskier

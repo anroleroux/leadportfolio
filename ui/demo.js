@@ -18,7 +18,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 14;
+var DEMO_VERSION = 15;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -256,7 +256,11 @@ var DEMO_TRANSFERS = [
     ["revenue", 12000, null, 7, null, "2026-12-05", "Pilot site survey", null],
     ["levy", 1800, 7, null, null, "2026-12-05", "15% of Pilot site survey", ["transfers", 8]],
     ["purchase", 1596.58, null, 2, 5, "2026-12-10", "10% of MD‑1 Mobile Base", ["purchases", 1]],
-    ["purchase", 577.23, null, 3, 5, "2026-12-15", "5% of MD‑Arm 6‑axis", ["purchases", 2]]
+    ["purchase", 577.23, null, 3, 5, "2026-12-15", "5% of MD‑Arm 6‑axis", ["purchases", 2]],
+    /* After the latest purchase: the first MD-1 sold, which lifts the
+       projected value and so the company's value in proportion. */
+    ["revenue", 95000, null, 2, null, "2026-12-18", "First pilot MD‑1 unit", null],
+    ["levy", 14250, 2, null, null, "2026-12-18", "15% of First pilot MD‑1 unit", ["transfers", 12]]
 ];
 
 /* Throw away every change and write the demo again (header button).

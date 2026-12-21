@@ -23,6 +23,7 @@ function loadLocal(model) {
 }
 
 function saveLocal(model, rows) {
+    shareValueCache = {};               /* values are derived from storage */
     try {
         localStorage.setItem(model, JSON.stringify(rows));
     } catch (e) { /* storage blocked → the page still works, nothing persists */ }
@@ -517,7 +518,7 @@ function estimateValue(companyId, atIso) {
     }).reduce(function (sum, t) { return sum + t.hours; }, 0);
     var rate = hourlyRate(companyId), work = hours * rate;
     var cost = invested + time + work + revenue * REVENUE_MULTIPLE;
-    var projected = projectValue(companyId, at), total = projected ? projected.likely : cost;
+    var projected = projectValue(companyId, { at: at }), total = projected ? projected.likely : cost;
     return { invested: invested, time: time, hours: hours, rate: rate, work: work, revenue: revenue, cost: cost,
              projected: projected, method: projected ? "projected" : "cost",
              value: Math.max(ESTIMATE_FLOOR, total), floored: total < ESTIMATE_FLOOR };
@@ -609,10 +610,15 @@ function latestSale(companyId) {
              value: pu.value_after, first: all.length === 1 };
 }
 
-/* The company's value: after its latest purchase, else estimated. */
+/* The company's value: set by its latest purchase and moved since by
+   the revenue recorded (`revenueMove`), else estimated. Worked out once
+   per change to storage (it is read for every stake shown). */
+var shareValueCache = {};
+
 function shareValue(companyId) {
+    if (companyId in shareValueCache) return shareValueCache[companyId];
     var sale = latestSale(companyId);
-    return sale ? sale.value : estimateValue(companyId).value;
+    return (shareValueCache[companyId] = sale ? revenueMove(companyId, sale).value : estimateValue(companyId).value);
 }
 
 function companyValue(companyId) { return shareValue(companyId); }
@@ -658,47 +664,118 @@ function yearProfit(y, scenario) {
     return (y["revenue_" + scenario] || 0) - (y["cost_" + scenario] || 0);
 }
 
-/* One forecast's profit, discounted to today: { low, likely, high }.
-   This year counts in full, next year ÷ (1 + rate), the year after
-   ÷ (1 + rate)², …; years already past are left out (their money is in
-   the ledger). */
-function presentValue(forecast, rate, atIso) {
-    var now = new Date(atIso || nowIso()).getUTCFullYear(), out = { low: 0, likely: 0, high: 0 };
+function yearOf(iso) { return Number(String(iso).slice(0, 4)); }
+
+/* Revenue recorded on a component, per calendar year, up to a moment. */
+function revenueByYear(componentId, atIso) {
+    var day = atIso.slice(0, 10), out = {};
+    transfersOf(rootOf(componentId).company_id).forEach(function (t) {
+        if (t.kind !== "revenue" || t.on > day || currentId("components", t.to_component_id) !== componentId) return;
+        out[yearOf(t.on)] = (out[yearOf(t.on)] || 0) + t.amount;
+    });
+    return out;
+}
+
+/* A component's years as they stand at a moment: its forecast, with
+   the revenue recorded in the ledger in place of the forecast's. A year
+   that is over counts what was recorded, in every case (nothing
+   recorded is nothing earned); the current year counts at least what is
+   recorded so far. A year with revenue but no forecast counts that
+   revenue, at no cost. Each row has `recorded`: the ledger's revenue
+   that year, or null. */
+function actualYears(componentId, forecast, atIso) {
+    var now = yearOf(atIso), actual = revenueByYear(componentId, atIso), rows = {};
+    ((forecast && forecast.years) || []).forEach(function (y) {
+        var r = {};
+        Object.keys(y).forEach(function (k) { r[k] = y[k]; });
+        rows[y.year] = r;
+    });
+    Object.keys(actual).forEach(function (k) {
+        var y = Number(k);
+        if (!rows[y]) rows[y] = { year: y, revenue_low: 0, revenue_likely: 0, revenue_high: 0, cost_low: 0, cost_likely: 0, cost_high: 0 };
+    });
+    return Object.keys(rows).map(Number).sort().map(function (y) {
+        var r = rows[y], a = actual[y] || 0;
+        SCENARIOS.forEach(function (s) { r["revenue_" + s] = y < now ? a : Math.max(r["revenue_" + s], a); });
+        r.recorded = actual[y] === undefined ? null : a;
+        return r;
+    });
+}
+
+/* Years' profit, discounted to a base year: { low, likely, high }. The
+   base year counts in full, the next ÷ (1 + rate), the one after
+   ÷ (1 + rate)², …; years before it are left out. Takes a forecast (or
+   anything with `years`); the base year defaults to this one. */
+function presentValue(forecast, rate, baseYear) {
+    var base = baseYear || yearOf(nowIso()), out = { low: 0, likely: 0, high: 0 };
     (forecast.years || []).forEach(function (y) {
-        if (y.year < now) return;
-        var factor = Math.pow(1 + rate / 100, y.year - now);
+        if (y.year < base) return;
+        var factor = Math.pow(1 + rate / 100, y.year - base);
         SCENARIOS.forEach(function (s) { out[s] += yearProfit(y, s) / factor; });
     });
     return out;
 }
 
-/* A component's projected value: its own forecast's present value plus
-   its accepted children's, as { low, likely, high, own, forecasts }
-   (own: its own forecast's part, or null; forecasts: how many count). */
-function projectComponent(componentId, atIso) {
-    var c = componentById(componentId), rate = discountRate(rootOf(componentId).company_id);
-    var f = forecastOf(componentId, atIso), own = f ? presentValue(f, rate, atIso) : null;
-    var out = { low: 0, likely: 0, high: 0, own: own, forecasts: f ? 1 : 0 };
+/* How a projection is taken: actual revenue recorded up to `at`
+   (default now), the forecasts accepted as of `forecastsAt` (default
+   `at`; null for the current ones), discounted to `baseYear` (default
+   the year of `at`). */
+function projectionOpts(opts) {
+    opts = opts || {};
+    var at = opts.at || nowIso();
+    return { at: at, forecastsAt: "forecastsAt" in opts ? opts.forecastsAt : at, baseYear: opts.baseYear || yearOf(at) };
+}
+
+/* A component's projected value: its own years' present value (forecast
+   with recorded revenue in place) plus its accepted children's, as
+   { low, likely, high, own, years, forecasts } — own and years are its
+   own part, or null with neither a forecast nor revenue; forecasts:
+   how many forecasts count. */
+function projectComponent(componentId, opts) {
+    var o = projectionOpts(opts), rate = discountRate(rootOf(componentId).company_id);
+    var f = forecastOf(componentId, o.forecastsAt), years = actualYears(componentId, f, o.at);
+    var own = years.length ? presentValue({ years: years }, rate, o.baseYear) : null;
+    var out = { low: 0, likely: 0, high: 0, own: own, years: years.length ? years : null, forecasts: f ? 1 : 0 };
     if (own) SCENARIOS.forEach(function (s) { out[s] += own[s]; });
-    childrenOf(c.id).filter(isAccepted).forEach(function (k) {
-        var sub = projectComponent(k.id, atIso);
+    childrenOf(componentId).filter(isAccepted).forEach(function (k) {
+        var sub = projectComponent(k.id, o);
         SCENARIOS.forEach(function (s) { out[s] += sub[s]; });
         out.forecasts += sub.forecasts;
     });
     return out;
 }
 
-/* The company's projected value as of a moment, or null while no part
-   has a forecast — the seam for a better projection. Now: the sum of
-   its portfolios' projected values. */
-function projectValue(companyId, atIso) {
-    var out = { low: 0, likely: 0, high: 0, forecasts: 0, rate: discountRate(companyId) };
+/* The company's projected value, or null while no part has a forecast
+   — the seam for a better projection. Now: the sum of its portfolios'
+   projected values. `opts` as for projectionOpts; `all` returns the
+   sum even without a forecast (revenue alone). */
+function projectValue(companyId, opts, all) {
+    var o = projectionOpts(opts), out = { low: 0, likely: 0, high: 0, forecasts: 0, rate: discountRate(companyId) };
     portfolios(companyId).filter(isAccepted).forEach(function (r) {
-        var p = projectComponent(r.id, atIso);
+        var p = projectComponent(r.id, o);
         SCENARIOS.forEach(function (s) { out[s] += p[s]; });
         out.forecasts += p.forecasts;
     });
-    return out.forecasts ? out : null;
+    return out.forecasts || all ? out : null;
+}
+
+/* How revenue recorded since a company's latest purchase moves its
+   value — the seam for a better rule. Both projections take today's
+   forecasts, discounted to the purchase's year, so only revenue moves
+   it (a changed forecast or the passing of time doesn't): `before` with
+   the revenue recorded up to the purchase, `after` with all of it. The
+   value moves in proportion — value × after ÷ before (likely case) —
+   or, while `before` isn't above zero, by the difference in rand.
+   Never below the lesser of the purchase's value and ESTIMATE_FLOOR.
+   Money investments and purchases are not revenue: only purchases
+   move the value, at their own price. */
+function revenueMove(companyId, sale, atIso) {
+    var year = yearOf(sale.at);
+    var before = projectValue(companyId, { at: sale.at, forecastsAt: null, baseYear: year }, true).likely;
+    var after = projectValue(companyId, { at: atIso || nowIso(), forecastsAt: null, baseYear: year }, true).likely;
+    var moved = before > 0 ? sale.value * after / before : sale.value + (after - before);
+    return { before: before, after: after, proportional: before > 0,
+             value: Math.max(Math.min(sale.value, ESTIMATE_FLOOR), moved) };
 }
 
 /* An owner sets the company's discount rate. Not a submission: the

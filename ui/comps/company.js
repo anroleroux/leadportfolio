@@ -42,7 +42,8 @@ function companyTemplate(state) {
                ? 'Valued by purchases. Latest: on ' + esc(sale.at.slice(0, 10)) + ' ' + esc(partyName(sale.buyer)) +
                  ' bought ' + esc(pct(sale.percent)) + ' of the company (' + esc(sale.what) + ') for ' + esc(money(sale.price)) +
                  (sale.first ? ' — the first purchase, so its price set the value outright.'
-                             : ', moving the value toward ×' + esc(sale.what.split("×")[1]) + ' as far as its size warrants.')
+                             : ', moving the value toward ×' + esc(sale.what.split("×")[1]) + ' as far as its size warrants.') +
+                 revenueNote(co.id, sale)
                : estimateNote(co.id)) + '</p>' +
            (sale ? '<p class="block__note">For reference, the system\'s estimate today: ' + estimateParts(co.id) + '.</p>' : '') +
            projectionBlock(co.id, projected, isOwner) +
@@ -103,6 +104,17 @@ function companyTemplate(state) {
                      '<p class="empty__text">An owner starts one by allocating part of their holding to it.</p></div>');
 }
 
+/* How revenue recorded since the latest purchase moved the value
+   (escaped), or "" when none has. */
+function revenueNote(companyId, sale) {
+    var m = revenueMove(companyId, sale);
+    if (Math.round(m.after) === Math.round(m.before)) return ' No revenue recorded since has moved it.';
+    return ' Since then, revenue recorded against the forecasts moved the projected value from ' + esc(money(Math.round(m.before))) +
+           ' to ' + esc(money(Math.round(m.after))) + ' (likely case), so the value moved ' +
+           (m.proportional ? 'in proportion' : 'by the difference') + ': ' + esc(money(Math.round(sale.value))) + ' → ' +
+           esc(money(Math.round(m.value))) + '.';
+}
+
 /* How the system estimated the value, before any sale. */
 function estimateNote(companyId) {
     return 'Estimated, until the first purchase sets it: ' + estimateParts(companyId) + '.';
@@ -123,16 +135,17 @@ function estimateParts(companyId) {
            (e.floored ? ', raised to the ' + esc(money(ESTIMATE_FLOOR)) + ' minimum' : '');
 }
 
-/* The projected value: every part's forecast profit, discounted to
-   today and added up, in three cases — beside the value purchases set,
-   as a check on it. Owners set the discount rate. */
+/* The projected value: every part's forecast profit (with recorded
+   revenue in place of the forecast's), discounted to today and added
+   up, in three cases — beside the value purchases set. Owners set the
+   discount rate. */
 function projectionBlock(companyId, projected, isOwner) {
     var rate = discountRate(companyId), market = shareValue(companyId);
     var rows = [];
     portfolios(companyId).filter(isAccepted).forEach(function (r) {
         [r].concat(descendantsOf(r.id).filter(isAccepted)).forEach(function (c) {
-            var f = forecastOf(c.id);
-            if (f) rows.push({ c: c, root: r, pv: presentValue(f, rate) });
+            var own = projectComponent(c.id).own;
+            if (own) rows.push({ c: c, root: r, pv: own });
         });
     });
     return '<section class="block">' +
@@ -155,10 +168,13 @@ function projectionBlock(companyId, projected, isOwner) {
                '</table>' : '<p class="block__empty">No part has a forecast yet. Each product, service or project can carry its own ' +
                    'revenue and cost per year; they add up here.</p>') +
                '<p class="block__note">Each part\'s own profit per year (revenue − cost), discounted to today at ' + esc(rate) +
-                   '% a year — the further off, the less it counts — and added up. ' +
-                   (projected ? 'It is the system\'s estimate of the company\'s value' +
-                       (latestSale(companyId) ? '; purchases have since set the value at ' + esc(money(Math.round(market))) +
-                           ' (' + esc(Math.round(market / Math.max(1, projected.likely) * 100)) + '% of the likely case).' : '.')
+                   '% a year — the further off, the less it counts — and added up. Revenue recorded in the ledger replaces the ' +
+                   'forecast\'s: a year that is over counts what was recorded, this year at least what is recorded so far. ' +
+                   (projected ? (latestSale(companyId)
+                       ? 'It set the estimate until the first purchase; now purchases set the value (' + esc(money(Math.round(market))) +
+                         ', ' + esc(Math.round(market / Math.max(1, projected.likely) * 100)) + '% of the likely case), and revenue recorded ' +
+                         'since the latest one moves it in proportion to the projected value.'
+                       : 'It is the system\'s estimate of the company\'s value until the first purchase.')
                      : '') + '</p>' +
            '</section>';
 }

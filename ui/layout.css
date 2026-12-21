@@ -321,6 +321,25 @@ textarea.field__input { resize: vertical; }
 .grid td:first-child .field__input { width: 64px; }
 .dialog__panel:has(.grid) { width: min(760px, 100%); }
 
+/* Value over time: one step line, recessive grid, a ringed marker per event. */
+.vchart { position: relative; border: 1px solid var(--rule); border-radius: 12px; background: #fff; padding: 12px 8px 4px; }
+.vchart__svg { display: block; width: 100%; height: auto; overflow: visible; }
+.vchart__grid { stroke: var(--rule); stroke-width: 1; }
+.vchart__tick { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
+.vchart__line { fill: none; stroke: var(--amber-ink); stroke-width: 2; stroke-linejoin: round; }
+.vchart__dot { fill: var(--amber-ink); stroke: #fff; stroke-width: 2; }
+.vchart__end { font-size: 12px; font-weight: 600; fill: var(--ink); }
+.vchart__hit { fill: transparent; cursor: pointer; outline: none; }
+.vchart__hit:focus-visible { stroke: var(--amber); stroke-width: 2; }
+.vchart__tip {
+    position: absolute; pointer-events: none; display: flex; flex-direction: column; gap: 2px; max-width: 280px;
+    background: var(--ink); color: #fff; font-size: 12px; padding: 8px 10px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .2);
+}
+.vchart__tip[hidden] { display: none; }
+.vchart__tip-when { font-family: var(--mono); font-size: 10px; color: #C9CBD1; }
+.vchart__table { margin-top: 8px; font-size: 13px; }
+.vchart__table summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+
 /* ---- Footer ---- */
 
 .site-footer { border-top: 1px solid var(--rule); }

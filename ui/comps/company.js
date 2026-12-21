@@ -46,6 +46,7 @@ function companyTemplate(state) {
                  revenueNote(co.id, sale)
                : estimateNote(co.id)) + '</p>' +
            (sale ? '<p class="block__note">For reference, the system\'s estimate today: ' + estimateParts(co.id) + '.</p>' : '') +
+           valueChart(co.id) +
            projectionBlock(co.id, projected, isOwner) +
            openTable(co.id) +
 
@@ -111,8 +112,8 @@ function revenueNote(companyId, sale) {
     if (Math.round(m.after) === Math.round(m.before)) return ' Nothing recorded since has moved it.';
     return ' Since then, revenue, expenses and pay recorded against the forecasts moved the projected value from ' + esc(money(Math.round(m.before))) +
            ' to ' + esc(money(Math.round(m.after))) + ' (likely case), so the value moved ' +
-           (m.proportional ? 'in proportion' : 'by the difference') + ': ' + esc(money(Math.round(sale.value))) + ' → ' +
-           esc(money(Math.round(m.value))) + '.';
+           (m.proportional ? 'in proportion (× ' + esc(Math.round(m.scale * 100)) + '%, its value then ÷ its projected value then)' : 'by the difference') +
+           ': ' + esc(money(Math.round(sale.value))) + ' → ' + esc(money(Math.round(m.value))) + '.';
 }
 
 /* How the system estimated the value, before any sale. */
@@ -133,6 +134,103 @@ function estimateParts(companyId) {
            esc(e.hours) + ' h of unpaid task work × ' + esc(money(Math.round(e.rate))) + '/h (' + esc(money(Math.round(e.work))) + ') + ' +
            esc(money(e.revenue)) + ' revenue over the last 12 months × ' + REVENUE_MULTIPLE +
            (e.floored ? ', raised to the ' + esc(money(ESTIMATE_FLOOR)) + ' minimum' : '');
+}
+
+/* R1.42m, R850k: short rand for axis labels. */
+function moneyShort(v) {
+    var a = Math.abs(v), sign = v < 0 ? "−" : "";
+    if (a >= 1e6) return sign + CURRENCY + (Math.round(a / 1e4) / 100) + "m";
+    if (a >= 1e3) return sign + CURRENCY + Math.round(a / 1e3) + "k";
+    return sign + CURRENCY + Math.round(a);
+}
+
+var VALUE_KIND_LABELS = { start: "Start", investment: "Money put in", forecast: "Forecast", purchase: "Purchase",
+                          revenue: "Revenue", expense: "Expense", today: "Today" };
+
+/* The company's value over time: a step line — the value holds until
+   something moves it — with a marker at each event (hover or focus for
+   what happened), the latest value labelled at the end, and the same
+   events as a table. */
+function valueChart(companyId) {
+    var h = valueHistory(companyId);
+    if (h.length < 2) return '';
+    var W = 760, H = 240, L = 56, R = 96, T = 16, B = 28, iw = W - L - R, ih = H - T - B;
+    var t0 = new Date(h[0].at).getTime(), t1 = new Date(h[h.length - 1].at).getTime();
+    var top = Math.max.apply(null, h.map(function (e) { return e.value; })), bottom = Math.min(0, Math.min.apply(null, h.map(function (e) { return e.value; })));
+    var step = Math.pow(10, Math.floor(Math.log10(Math.max(1, top - bottom) / 4)));
+    while ((top - bottom) / step > 5) step *= 2;
+    var yMax = Math.ceil(top / step) * step, yMin = Math.floor(bottom / step) * step;
+    var x = function (iso) { return L + (t1 === t0 ? iw : (new Date(iso).getTime() - t0) / (t1 - t0) * iw); };
+    var y = function (v) { return T + ih - (v - yMin) / (yMax - yMin || 1) * ih; };
+    var r1 = function (n) { return Math.round(n * 10) / 10; };
+
+    var grid = '', path = 'M' + r1(x(h[0].at)) + ',' + r1(y(h[0].value));
+    for (var v = yMin; v <= yMax + 1e-6; v += step) {
+        grid += '<line class="vchart__grid" x1="' + L + '" x2="' + (L + iw) + '" y1="' + r1(y(v)) + '" y2="' + r1(y(v)) + '"/>' +
+                '<text class="vchart__tick" x="' + (L - 8) + '" y="' + r1(y(v) + 4) + '" text-anchor="end">' + esc(moneyShort(v)) + '</text>';
+    }
+    /* Weekly ticks over a short span ("9 Nov"), else monthly ("Jan 2027"). */
+    var ticks = [], weekly = (t1 - t0) / 864e5 <= 120, d = new Date(t0);
+    d = weekly ? new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 7)) : new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+    while (d.getTime() <= t1) {
+        ticks.push(new Date(d));
+        d = weekly ? new Date(d.getTime() + 7 * 864e5) : new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+    }
+    var every = Math.max(1, Math.ceil(ticks.length / 8));
+    var axis = ticks.filter(function (m, i) { return i % every === 0; }).map(function (m) {
+        var mx = r1(x(m.toISOString()));
+        var label = weekly ? m.getUTCDate() + " " + m.toLocaleString("en-ZA", { month: "short", timeZone: "UTC" })
+                           : m.toLocaleString("en-ZA", { month: "short", timeZone: "UTC" }) + (m.getUTCMonth() === 0 ? " " + m.getUTCFullYear() : "");
+        return '<line class="vchart__grid" x1="' + mx + '" x2="' + mx + '" y1="' + (T + ih) + '" y2="' + (T + ih + 4) + '"/>' +
+               '<text class="vchart__tick" x="' + mx + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(label) + '</text>';
+    }).join("");
+    h.slice(1).forEach(function (e) { path += 'H' + r1(x(e.at)) + 'V' + r1(y(e.value)); });
+
+    var marks = h.map(function (e, i) {
+        var cx = r1(x(e.at)), cy = r1(y(e.value));
+        var tip = esc(e.at.slice(0, 10)) + ' · ' + esc(VALUE_KIND_LABELS[e.kind]) + '|' + esc(e.what) + '|' + esc(money(Math.round(e.value))) +
+                  (e.change !== null && Math.round(e.change) !== 0 ? ' (' + (e.change > 0 ? '+' : '−') + esc(money(Math.round(Math.abs(e.change)))) + ')' : '');
+        return (e.kind === "today" && i > 0 ? '' : '<circle class="vchart__dot" cx="' + cx + '" cy="' + cy + '" r="4"/>') +
+               '<circle class="vchart__hit" cx="' + cx + '" cy="' + cy + '" r="12" tabindex="0" data-tip="' + tip + '" ' +
+                   'onmouseenter="valueTip(this)" onfocus="valueTip(this)" onmouseleave="valueTip(null, this)" onblur="valueTip(null, this)"/>';
+    }).join("");
+    var last = h[h.length - 1];
+
+    return '<section class="block">' +
+               '<div class="block__head"><h3>Value over time</h3></div>' +
+               '<div class="vchart">' +
+                   '<svg class="vchart__svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="The company\'s value from ' +
+                       esc(h[0].at.slice(0, 10)) + ' (' + esc(money(Math.round(h[0].value))) + ') to today (' + esc(money(Math.round(last.value))) + ')">' +
+                       grid + axis +
+                       '<path class="vchart__line" d="' + path + '"/>' + marks +
+                       '<text class="vchart__end" x="' + (L + iw + 8) + '" y="' + r1(y(last.value) + 4) + '">' + esc(moneyShort(last.value)) + ' today</text>' +
+                   '</svg>' +
+                   '<div class="vchart__tip" hidden></div>' +
+               '</div>' +
+               '<details class="vchart__table"><summary>Show as a table</summary>' +
+                   '<table class="table"><thead><tr><th>Date</th><th>What happened</th><th>Value</th><th>Change</th></tr></thead><tbody>' +
+                   h.map(function (e) {
+                       return '<tr><td>' + esc(e.at.slice(0, 10)) + '</td><td style="text-align:left">' + esc(e.what) + '</td>' +
+                              '<td>' + esc(money(Math.round(e.value))) + '</td>' +
+                              '<td>' + (e.change === null ? '—' : esc((e.change > 0 ? '+' : e.change < 0 ? '−' : '') + money(Math.round(Math.abs(e.change))))) + '</td></tr>';
+                   }).join("") + '</tbody></table>' +
+               '</details>' +
+               '<p class="block__note">The value is the estimate until the first purchase — from the forecasts once there are any — then set by purchases ' +
+                   'and moved by revenue, expenses and pay against the forecasts. Money investments don\'t move it once there are forecasts.</p>' +
+           '</section>';
+}
+
+/* Show (or hide) the chart's tooltip by a marker. Plain DOM: hovering
+   doesn't re-render the page. */
+function valueTip(el, from) {
+    var box = (el || from).closest(".vchart"), tip = box.querySelector(".vchart__tip");
+    if (!el) { tip.hidden = true; return; }
+    var parts = el.getAttribute("data-tip").split("|"), b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    tip.innerHTML = '<span class="vchart__tip-when">' + esc(parts[0]) + '</span><span>' + esc(parts[1]) + '</span><strong>' + esc(parts[2]) + '</strong>';
+    tip.hidden = false;
+    var left = r.left - b.left + r.width / 2, w = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(b.width - w, left - w / 2)) + "px";
+    tip.style.top = Math.max(0, r.top - b.top - tip.offsetHeight - 6) + "px";
 }
 
 /* The projected value: every part's forecast profit (with recorded

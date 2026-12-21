@@ -504,7 +504,7 @@ function estimateValue(companyId, atIso) {
     var at = atIso || nowIso(), day = at.slice(0, 10);
     var since = new Date(new Date(at) - 365 * 864e5).toISOString().slice(0, 10), invested = 0, revenue = 0;
     transfersOf(companyId).forEach(function (t) {
-        if (t.on > day) return;
+        if (!recordedBy(t, at)) return;
         if (t.kind === "investment") invested += t.amount;
         if (t.kind === "revenue" && t.on >= since) revenue += t.amount;
     });
@@ -666,6 +666,20 @@ function yearProfit(y, scenario) {
 
 function yearOf(iso) { return Number(String(iso).slice(0, 4)); }
 
+/* Was a ledger line in the ledger at a moment? Its date (`on`) must
+   have come, and it must have been recorded (`created_at`) by then — so
+   revenue recorded later the same day as a purchase counts after it. */
+function recordedBy(t, atIso) {
+    return t.on <= atIso.slice(0, 10) && t.created_at <= atIso;
+}
+
+/* When a ledger line first counts: the later of its date and when it
+   was recorded. */
+function recordedAt(t) {
+    var on = t.on + "T00:00:00Z";
+    return t.created_at > on ? t.created_at : on;
+}
+
 /* Money recorded on a component, per calendar year, up to a moment:
    `revenue` (in from outside) or `expense` (out to outside). Service
    payments between parts are left out: they move money inside the
@@ -674,7 +688,7 @@ function recordedByYear(componentId, kind, atIso) {
     var day = atIso.slice(0, 10), out = {};
     transfersOf(rootOf(componentId).company_id).forEach(function (t) {
         var on = kind === "revenue" ? t.to_component_id : t.from_component_id;
-        if (t.kind !== kind || t.on > day || currentId("components", on) !== componentId) return;
+        if (t.kind !== kind || !recordedBy(t, atIso) || currentId("components", on) !== componentId) return;
         out[yearOf(t.on)] = (out[yearOf(t.on)] || 0) + t.amount;
     });
     return out;
@@ -792,23 +806,74 @@ function projectValue(companyId, opts, all) {
     return out.forecasts || all ? out : null;
 }
 
-/* How revenue and expenses recorded since a company's latest purchase move its
-   value — the seam for a better rule. Both projections take today's
-   forecasts, discounted to the purchase's year, so only what is recorded moves
-   it (a changed forecast or the passing of time doesn't): `before` with
-   what was recorded up to the purchase, `after` with all of it. The
-   value moves in proportion — value × after ÷ before (likely case) —
-   or, while `before` isn't above zero, by the difference in rand.
-   Never below the lesser of the purchase's value and ESTIMATE_FLOOR.
-   Money investments and purchases are not revenue: only purchases
+/* How revenue, expenses and pay recorded since a company's latest
+   purchase move its value — the seam for a better rule. The change is
+   the projected value with everything recorded (`after`) less the one
+   with only what was recorded up to the purchase (`before`), both with
+   today's forecasts and discounted to the purchase's year, so only what
+   is recorded moves it — not a changed forecast, nor the passing of
+   time (save pay building up). It moves the value in proportion: × the
+   purchase's value ÷ the projected value at the purchase (`scale`, with
+   the forecasts accepted by then), so a company that sold at half its
+   projection moves half as far; 1 while that isn't above zero or there
+   were no forecasts yet. Never below the lesser of the purchase's value
+   and ESTIMATE_FLOOR. Money investments are not revenue: only purchases
    move the value, at their own price. */
 function ledgerMove(companyId, sale, atIso) {
     var year = yearOf(sale.at);
+    var then = projectValue(companyId, { at: sale.at, forecastsAt: sale.at, baseYear: year }, true);
+    var scale = then.forecasts && then.likely > 0 ? sale.value / then.likely : 1;
     var before = projectValue(companyId, { at: sale.at, forecastsAt: null, baseYear: year }, true).likely;
     var after = projectValue(companyId, { at: atIso || nowIso(), forecastsAt: null, baseYear: year }, true).likely;
-    var moved = before > 0 ? sale.value * after / before : sale.value + (after - before);
-    return { before: before, after: after, proportional: before > 0,
-             value: Math.max(Math.min(sale.value, ESTIMATE_FLOOR), moved) };
+    return { before: before, after: after, scale: scale, proportional: scale !== 1,
+             value: Math.max(Math.min(sale.value, ESTIMATE_FLOOR), sale.value + scale * (after - before)) };
+}
+
+/* ---- Value over time ----
+   Nothing stores the value: it is worked out from what happened. So
+   its history is worked out the same way, at each moment something
+   could have moved it. */
+
+/* The company's value at a moment: the latest purchase by then, moved
+   by what was recorded since (`ledgerMove`), else the estimate then. */
+function valueAt(companyId, atIso) {
+    var bought = purchasesOf(companyId).filter(function (pu) { return pu.created_at <= atIso; });
+    var last = bought[bought.length - 1];
+    return last ? ledgerMove(companyId, { at: last.created_at, value: last.value_after }, atIso).value
+                : estimateValue(companyId, atIso).value;
+}
+
+/* Every moment that could move a company's value, oldest first, as
+   { at, kind, what }: its start, money put in, forecasts accepted,
+   purchases, revenue and expenses recorded — and today. */
+function valueEvents(companyId) {
+    var co = companyById(companyId), out = [{ at: co.created_at, kind: "start", what: "Company started" }];
+    var inCompany = function (r) { var root = rootOf(currentId("components", r.component_id)); return root && root.company_id === companyId; };
+    loadLocal("forecasts").filter(function (f) { return f.accepted_at && inCompany(f); }).forEach(function (f) {
+        out.push({ at: f.accepted_at, kind: "forecast", what: "Forecast accepted for " + componentById(currentId("components", f.component_id)).name });
+    });
+    purchasesOf(companyId).forEach(function (pu) {
+        out.push({ at: pu.created_at, kind: "purchase", what: partyName(pu.party_id) + " bought " + pct(pu.stake) + " of " +
+                   componentById(currentId("components", pu.component_id)).name + " at ×" + multiplierText(pu.multiplier) });
+    });
+    transfersOf(companyId).forEach(function (t) {
+        if (["investment", "revenue", "expense"].indexOf(t.kind) === -1) return;
+        out.push({ at: recordedAt(t), kind: t.kind, what: TRANSFER_LABELS[t.kind] + " " + money(t.amount) + ": " + t.description });
+    });
+    out.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
+    out.push({ at: nowIso(), kind: "today", what: "Today" });
+    return out;
+}
+
+/* The value after each event, as { at, kind, what, value, change },
+   leaving out events that didn't move it (today always stays). */
+function valueHistory(companyId) {
+    var prev = null;
+    return valueEvents(companyId).map(function (e) {
+        var v = valueAt(companyId, e.at), out = { at: e.at, kind: e.kind, what: e.what, value: v, change: prev === null ? null : v - prev };
+        prev = v;
+        return out;
+    }).filter(function (e, i) { return i === 0 || e.kind === "today" || Math.abs(e.change) >= 1; });
 }
 
 /* An owner sets the company's discount rate. Not a submission: the

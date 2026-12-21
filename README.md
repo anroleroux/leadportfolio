@@ -37,7 +37,9 @@ one demo company and portfolio, and the screens cover ownership and the
 whole submission loop:
 
 - **Home** — the companies; start one (you own all of it).
-- **Company** — its value (estimated, or set by the latest sale), its
+- **Company** — its value (estimated, or set by the latest sale), a chart of
+  the value over time (each estimate, forecast, purchase, revenue and
+  expense that moved it; hover for what happened, or show it as a table), its
   projected value (low, likely and high, per part with a forecast; owners
   set the discount rate), the parts
   open to investors with their demand multipliers, who owns what
@@ -87,7 +89,8 @@ bodies plugs a mechanism in (see `docs/adr/`):
 | `discountRate(companyId)` → percent | the company's `discount_rate`, else 40 |
 | `hourlyRate(companyId)` → rand | the average monthly pay of the company's accepted positions ÷ 173.3 h; R200 while it has none |
 | `shareValue(companyId)` → rand | the latest purchase's value moved by `ledgerMove`, else the estimate |
-| `ledgerMove(companyId, sale, at)` → { value, before, after, … } | the latest purchase's value × the projected value with everything recorded ÷ the projected value with what was recorded up to that purchase (revenue, expenses and positions' pay) (likely case; today's forecasts, discounted to the purchase's year); by the difference in rand while the latter isn't above zero |
+| `ledgerMove(companyId, sale, at)` → { value, before, after, scale } | the latest purchase's value + `scale` × (the projected value with everything recorded − the one with only what was recorded up to that purchase: revenue, expenses and positions' pay; likely case, today's forecasts, discounted to the purchase's year). `scale` = the purchase's value ÷ the projected value at the purchase (the forecasts accepted by then); 1 without forecasts then or while that isn't above zero |
+| `valueAt(companyId, at)` → rand | the value at a past moment: the latest purchase by then, moved by `ledgerMove` to then; else the estimate then. `valueHistory` takes it at every event, for the chart |
 | `demandMultiplier(componentId, at)` → number | 1 when opened; × 1.1 with each purchase (restarting at 1.1 after the company's first); × 0.99 per day without one, never below 0.25 |
 | `valueAfter(before, multiplier, percent, isFirst)` → rand | the first purchase: before × multiplier; later: before × multiplier ^ min(1, percent ÷ 1%) |
 | `maxPurchase(componentId)` → percent | a third of what is open: the most one purchase may take |
@@ -378,13 +381,17 @@ steps up.
    multiplier) and don't move it: they aren't tied to one component.
 7. **Revenue and expenses move the value** after the latest purchase
    (`ledgerMove`): what is recorded — and positions' pay — replaces the
-   forecast's revenue and cost (see "Projected value"), and the value moves in proportion to the
-   projected value — earn more or spend less than forecast and it rises,
-   earn less or spend more and it falls. Only today's
-   forecasts count on both sides and both are discounted to the
-   purchase's year, so a changed forecast or the passing of time doesn't
-   move it, only what is recorded — and pay, which builds up day by day
-   while a position is held. The next purchase starts from the moved value.
+   forecast's revenue and cost (see "Projected value"), and the value moves by
+   the change in projected value, in proportion — × the purchase's value ÷
+   the projected value at the purchase, so a company bought at 90% of its
+   projection moves 90% as far. Earn more or spend less than forecast and
+   it rises, earn less or spend more and it falls. Both projections use
+   today's forecasts and are discounted to the purchase's year, so a
+   changed forecast or the passing of time doesn't move it, only what is
+   recorded — and pay, which builds up day by day while a position is
+   held. A ledger line counts from when it was recorded (`created_at`),
+   not only its date, so revenue recorded after a purchase on the same day
+   counts after it. The next purchase starts from the moved value.
    **Money investments don't move it**: a loan or revenue-share funding
    is owed back; ownership is bought through purchases, at their price.
 
@@ -584,7 +591,7 @@ submitted, and never edited.
 | `description` | text | |
 | `on` | text | date |
 | `recorded_by` | integer | → `parties.id` |
-| `created_at` | text | |
+| `created_at` | text | when it was recorded; it counts toward the value from the later of this and `on` |
 
 | `kind` | From → to | Recorded by |
 |---|---|---|
@@ -641,27 +648,36 @@ later replace the originators' authority.
 
 ### Seeding
 
-`ui/demo.js` writes every model from one example — Thandi owns Nkosi
-Robotics, allocates 10% to the "Medium duty robotics product range" and
-splits it; Pieter originates the prototype project, Sipho has earned one
-task's stake (24 h of unpaid work) and invested 150 h of his time on the
-arm (R45,000), tasks carry hours, Lerato's firmware was done in her paid position, 30% of MD‑1
-and 20% of MD‑Arm are open to investors, Karoo bought 10% of MD‑1 two days
-after it opened (the estimate R543,000 × demand 0.98 — the first purchase,
-so the value became R532,193) and later 5% of MD‑Arm at demand 0.87 (a
-small purchase below demand, easing the value to R522,836), Pieter asks to open 15% of the prototype, Sipho has put
-his earned stake up for sale, forecasts (accepted 2026-12-16, after both
-purchases) cover the MD‑1, the arm (from 2028), integration support and the
-prototype's cost and, with the ledger's revenue and expenses and the
-positions' pay in place, add up on 2026-12-21 to a projected value of
-R1,237,119 likely (−R1,098,705 low, R3,334,073 high) at the company's 40%
-discount rate, Karoo suggests a more optimistic MD‑1 forecast, and the
-ledger holds
-investments, a grant, a service payment, an expense and two revenues with
-their levies — the second, the first pilot MD‑1 sold (R95,000 on
-2026-12-18, after the latest purchase), less the pay since, lifts the
-projected value from R1,162,272 to R1,237,119 and so the value from
-R522,836 to R556,505 (on 2026-12-21; pay lowers it a little each day). Seven more parties (Naledi Khumalo, Johan Botha, Ayesha Patel,
-Mandla Zulu, Riaan Smit, Fynbos Capital, Ubuntu Makers Co-op) have nothing
-yet, to test with — reseeding whenever `DEMO_VERSION` changes
+`ui/demo.js` writes every model from one small example. Thandi owns Nkosi
+Robotics and allocates 10% of it to one portfolio, "Medium duty
+robotics", with one product under it: the MD‑1 Mobile Base (60% of the
+portfolio's stake), which Pieter originates.
+
+- **Forecasts** — both parts carry a full forecast for 2026–2031 in all
+  three cases, accepted on 2026-11-05: the MD‑1 (pilots only in 2026,
+  about eight units in 2027, growing to R9.7m likely revenue in 2031) and
+  the portfolio's own overhead (the coordinator, cost only). At the
+  company's 40% discount rate they put its starting value at R1,416,521
+  (the likely case; −R1,527,321 low, R3,506,251 high). Karoo suggests a
+  more optimistic MD‑1 forecast, waiting for Pieter.
+- **Value over time** — R100,000 when the company starts; R505,000 the
+  next day, by cost, from the money put in; R1,416,521 from the
+  forecasts; Karoo buys 10% of MD‑1's stake on 2026-12-10 at demand
+  ×0.98 (the first purchase: R1,386,632) and 5% more on 2026-12-15 at
+  ×1.05 (R1,405,508); the first pilot MD‑1 sold on 2026-12-18 (R95,000,
+  against R0 forecast for 2026) lifts it to R1,499,769.
+- **Work** — positions on the MD‑1 (Pieter, Lerato) and the portfolio
+  (Thandi), with a pending pay rise and Sipho applying; tasks with stakes
+  and hours: Sipho earned the gearbox task's stake (unpaid), Pieter's CAD
+  was done in his paid position, two alternative chassis tasks wait to be
+  accepted. Money, time and an asset invested, all on the MD‑1 or the
+  portfolio.
+- **Ownership** — 30% of MD‑1's stake is open to investors; Sipho has put
+  his earned stake (0.24% of the company) up for sale.
+- **Ledger** — the investments, an expense, both purchases, the pilot
+  revenue with its levy, and a grant.
+
+Seven more parties (Naledi Khumalo, Johan Botha, Ayesha Patel, Mandla
+Zulu, Riaan Smit, Fynbos Capital, Ubuntu Makers Co-op) have nothing yet,
+to test with. Everything is rewritten whenever `DEMO_VERSION` changes
 (stored under `demo_version`).

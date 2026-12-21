@@ -11,11 +11,10 @@ Now what is recorded in the ledger replaces the forecast for its part and year: 
 `revenue` transfers the forecast's revenue, its `expense` transfers the forecast's
 cost, together with the pay of its positions (worked out from appointments, since pay
 isn't in the ledger yet: monthly pay for the days held) — all of it once a year is over,
-at least it in the current year. The value moves
-in proportion to the projected value: the latest purchase's value × the projected value
-with everything recorded ÷ the projected value with only what was recorded up to that
-purchase (likely case). Both sides use today's forecasts and the purchase's year as the
-base, so neither a changed forecast nor the passing of time moves the value: only what
+at least it in the current year. The value moves by the change in the projected
+value — with everything recorded, less with only what was recorded up to the latest
+purchase (likely case) — in proportion: × the purchase's value ÷ the projected value at
+the purchase. Both sides use today's forecasts and the purchase's year as the base, so neither a changed forecast nor the passing of time moves the value: only what
 is recorded, and pay as it builds up. Earning more or spending less than forecast lifts it; earning less or
 spending more lowers it. The next purchase starts from the moved value.
 
@@ -36,14 +35,17 @@ company.
   so finished years would look more profitable than they were.
 - **Let money investments add their amount** — rejected: a loan isn't worth more to
   the owners than it costs them.
-- **Use the forecasts as they were at the purchase** — rejected: forecasts accepted
-  after the last purchase would count as zero beforehand, so anything recorded against
-  them would swing the value wildly.
+- **Use the forecasts as they were at the purchase** for the change — rejected: forecasts
+  accepted after the last purchase would count as zero beforehand, so anything recorded
+  against them would swing the value wildly. Only the proportion (`scale`) uses them.
+- **Scale by after ÷ before, both with today's forecasts** — rejected: accepting a
+  more optimistic forecast raised the base and so *lowered* the value.
 
 ## Consequences
 
-- When the projected value at the latest purchase is zero or below, the value moves by
-  the difference in rand instead, since a proportion means nothing there.
+- When there were no forecasts at the latest purchase, or the projected value then was
+  zero or below, the value moves by the change in rand (scale 1).
+- A ledger line counts from when it was recorded, not only its date.
 - Pay is counted at each position's current pay; once pay goes through the ledger,
   that replaces it. Pay builds up daily, so the value of a company with paid
   positions drifts down a little each day unless revenue comes in.

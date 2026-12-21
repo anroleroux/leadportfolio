@@ -83,7 +83,7 @@ Every forecast's profit per year — with the revenue and expenses recorded in t
 _Avoid_: Valuation, DCF
 
 **Value**:
-What a company is worth: its estimate until the first purchase, which sets it outright; then moved by each purchase's demand multiplier and size, and by revenue, expenses and pay recorded since the latest purchase, in proportion to how they change the projected value. It prices every holding and stake.
+What a company is worth: its estimate until the first purchase, which sets it outright; then moved by each purchase's demand multiplier and size, and by revenue, expenses and pay recorded since the latest purchase: by the change they make to the projected value, in proportion to the purchase's value against the projected value then. It prices every holding and stake.
 _Avoid_: Valuation (no one records it), share price, market cap
 
 ## Portfolio structure

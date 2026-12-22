@@ -153,9 +153,10 @@ var VALUE_KIND_LABELS = { start: "Start", investment: "Money put in", forecast: 
 function valueChart(companyId) {
     var h = valueHistory(companyId);
     if (h.length < 2) return '';
-    var W = 760, H = 240, L = 56, R = 96, T = 16, B = 28, iw = W - L - R, ih = H - T - B;
+    var W = 760, H = 240, L = 56, R = 120, T = 16, B = 28, iw = W - L - R, ih = H - T - B;
     var t0 = new Date(h[0].at).getTime(), t1 = new Date(h[h.length - 1].at).getTime();
-    var top = Math.max.apply(null, h.map(function (e) { return e.value; })), bottom = Math.min(0, Math.min.apply(null, h.map(function (e) { return e.value; })));
+    var all = h.map(function (e) { return e.value; }).concat(h.filter(function (e) { return e.projected !== null; }).map(function (e) { return e.projected; }));
+    var top = Math.max.apply(null, all), bottom = Math.min(0, Math.min.apply(null, all));
     var step = Math.pow(10, Math.floor(Math.log10(Math.max(1, top - bottom) / 4)));
     while ((top - bottom) / step > 5) step *= 2;
     var yMax = Math.ceil(top / step) * step, yMin = Math.floor(bottom / step) * step;
@@ -184,37 +185,60 @@ function valueChart(companyId) {
                '<text class="vchart__tick" x="' + mx + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(label) + '</text>';
     }).join("");
     h.slice(1).forEach(function (e) { path += 'H' + r1(x(e.at)) + 'V' + r1(y(e.value)); });
+    /* The projected value: a dashed step line from the first forecast. */
+    var ppath = '';
+    h.forEach(function (e) {
+        if (e.projected === null) return;
+        ppath += ppath ? 'H' + r1(x(e.at)) + 'V' + r1(y(e.projected)) : 'M' + r1(x(e.at)) + ',' + r1(y(e.projected));
+    });
 
     var marks = h.map(function (e, i) {
         var cx = r1(x(e.at)), cy = r1(y(e.value));
         var tip = esc(e.at.slice(0, 10)) + ' · ' + esc(VALUE_KIND_LABELS[e.kind]) + '|' + esc(e.what) + '|' + esc(money(Math.round(e.value))) +
-                  (e.change !== null && Math.round(e.change) !== 0 ? ' (' + (e.change > 0 ? '+' : '−') + esc(money(Math.round(Math.abs(e.change)))) + ')' : '');
+                  (e.change !== null && Math.round(e.change) !== 0 ? ' (' + (e.change > 0 ? '+' : '−') + esc(money(Math.round(Math.abs(e.change)))) + ')' : '') +
+                  (e.projected !== null ? '|Projected ' + esc(money(Math.round(e.projected))) + ' (likely)' : '');
         return (e.kind === "today" && i > 0 ? '' : '<circle class="vchart__dot" cx="' + cx + '" cy="' + cy + '" r="4"/>') +
                '<circle class="vchart__hit" cx="' + cx + '" cy="' + cy + '" r="12" tabindex="0" data-tip="' + tip + '" ' +
                    'onmouseenter="valueTip(this)" onfocus="valueTip(this)" onmouseleave="valueTip(null, this)" onblur="valueTip(null, this)"/>';
     }).join("");
     var last = h[h.length - 1];
+    /* End labels for both lines, pushed apart when they would touch. */
+    var yv = y(last.value) + 4, yp = last.projected === null ? null : y(last.projected) + 4;
+    if (yp !== null && Math.abs(yv - yp) < 15) {
+        var mid = (yv + yp) / 2, up = last.value >= last.projected;
+        yv = mid + (up ? -7.5 : 7.5);
+        yp = mid + (up ? 7.5 : -7.5);
+    }
 
     return '<section class="block">' +
-               '<div class="block__head"><h3>Value over time</h3></div>' +
+               '<div class="block__head"><h3>Value over time</h3>' +
+                   '<div class="vchart__legend" aria-hidden="true"><span class="vchart__key vchart__key--value">Value</span>' +
+                       (ppath ? '<span class="vchart__key vchart__key--projected">Projected value (likely)</span>' : '') + '</div>' +
+               '</div>' +
                '<div class="vchart">' +
                    '<svg class="vchart__svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="The company\'s value from ' +
-                       esc(h[0].at.slice(0, 10)) + ' (' + esc(money(Math.round(h[0].value))) + ') to today (' + esc(money(Math.round(last.value))) + ')">' +
+                       esc(h[0].at.slice(0, 10)) + ' (' + esc(money(Math.round(h[0].value))) + ') to today (' + esc(money(Math.round(last.value))) + ')' +
+                       (last.projected !== null ? ', beside its projected value (' + esc(money(Math.round(last.projected))) + ' today)' : '') + '">' +
                        grid + axis +
+                       (ppath ? '<path class="vchart__line vchart__line--projected" d="' + ppath + '"/>' : '') +
                        '<path class="vchart__line" d="' + path + '"/>' + marks +
-                       '<text class="vchart__end" x="' + (L + iw + 8) + '" y="' + r1(y(last.value) + 4) + '">' + esc(moneyShort(last.value)) + ' today</text>' +
+                       '<text class="vchart__end" x="' + (L + iw + 8) + '" y="' + r1(yv) + '">' + esc(moneyShort(last.value)) + ' today</text>' +
+                       (yp !== null ? '<text class="vchart__end vchart__end--projected" x="' + (L + iw + 8) + '" y="' + r1(yp) + '">' +
+                           esc(moneyShort(last.projected)) + ' projected</text>' : '') +
                    '</svg>' +
                    '<div class="vchart__tip" hidden></div>' +
                '</div>' +
                '<details class="vchart__table"><summary>Show as a table</summary>' +
-                   '<table class="table"><thead><tr><th>Date</th><th>What happened</th><th>Value</th><th>Change</th></tr></thead><tbody>' +
+                   '<table class="table"><thead><tr><th>Date</th><th>What happened</th><th>Value</th><th>Change</th><th>Projected (likely)</th></tr></thead><tbody>' +
                    h.map(function (e) {
                        return '<tr><td>' + esc(e.at.slice(0, 10)) + '</td><td style="text-align:left">' + esc(e.what) + '</td>' +
                               '<td>' + esc(money(Math.round(e.value))) + '</td>' +
-                              '<td>' + (e.change === null ? '—' : esc((e.change > 0 ? '+' : e.change < 0 ? '−' : '') + money(Math.round(Math.abs(e.change))))) + '</td></tr>';
+                              '<td>' + (e.change === null ? '—' : esc((e.change > 0 ? '+' : e.change < 0 ? '−' : '') + money(Math.round(Math.abs(e.change))))) + '</td>' +
+                              '<td>' + (e.projected === null ? '—' : esc(money(Math.round(e.projected)))) + '</td></tr>';
                    }).join("") + '</tbody></table>' +
                '</details>' +
-               '<p class="block__note">The value is the estimate until the first purchase — from the forecasts once there are any — then set by purchases ' +
+               '<p class="block__note">The dashed line is the projected value (likely case) as it stood then: the forecasts accepted by then, ' +
+                   'with what was recorded by then in place. The value is the estimate until the first purchase — from the forecasts once there are any — then set by purchases ' +
                    'and moved by revenue, expenses and pay against the forecasts. Money investments don\'t move it once there are forecasts.</p>' +
            '</section>';
 }
@@ -225,7 +249,8 @@ function valueTip(el, from) {
     var box = (el || from).closest(".vchart"), tip = box.querySelector(".vchart__tip");
     if (!el) { tip.hidden = true; return; }
     var parts = el.getAttribute("data-tip").split("|"), b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
-    tip.innerHTML = '<span class="vchart__tip-when">' + esc(parts[0]) + '</span><span>' + esc(parts[1]) + '</span><strong>' + esc(parts[2]) + '</strong>';
+    tip.innerHTML = '<span class="vchart__tip-when">' + esc(parts[0]) + '</span><span>' + esc(parts[1]) + '</span><strong>' + esc(parts[2]) + '</strong>' +
+                    (parts[3] ? '<span class="vchart__tip-when">' + esc(parts[3]) + '</span>' : '');
     tip.hidden = false;
     var left = r.left - b.left + r.width / 2, w = tip.offsetWidth;
     tip.style.left = Math.max(0, Math.min(b.width - w, left - w / 2)) + "px";

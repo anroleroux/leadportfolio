@@ -865,15 +865,22 @@ function valueEvents(companyId) {
     return out;
 }
 
-/* The value after each event, as { at, kind, what, value, change },
-   leaving out events that didn't move it (today always stays). */
+/* The value after each event, as { at, kind, what, value, change,
+   projected } — projected: the likely projected value then, from the
+   forecasts accepted by then and what was recorded by then, or null
+   before any forecast — leaving out events that moved neither (today
+   always stays). */
 function valueHistory(companyId) {
-    var prev = null;
+    var prev = null, prevProjected = null;
     return valueEvents(companyId).map(function (e) {
-        var v = valueAt(companyId, e.at), out = { at: e.at, kind: e.kind, what: e.what, value: v, change: prev === null ? null : v - prev };
+        var v = valueAt(companyId, e.at), p = projectValue(companyId, { at: e.at });
+        var out = { at: e.at, kind: e.kind, what: e.what, value: v, change: prev === null ? null : v - prev,
+                    projected: p ? p.likely : null, projectedMoved: (p ? p.likely : null) !== prevProjected &&
+                        !(p && prevProjected !== null && Math.abs(p.likely - prevProjected) < 1) };
         prev = v;
+        prevProjected = out.projected;
         return out;
-    }).filter(function (e, i) { return i === 0 || e.kind === "today" || Math.abs(e.change) >= 1; });
+    }).filter(function (e, i) { return i === 0 || e.kind === "today" || Math.abs(e.change) >= 1 || e.projectedMoved; });
 }
 
 /* An owner sets the company's discount rate. Not a submission: the

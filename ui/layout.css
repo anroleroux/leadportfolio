@@ -330,6 +330,12 @@ textarea.field__input { resize: vertical; }
 .vchart__line { fill: none; stroke: var(--amber-ink); stroke-width: 2; stroke-linejoin: round; }
 .vchart__dot { fill: var(--amber-ink); stroke: #fff; stroke-width: 2; }
 .vchart__end { font-size: 12px; font-weight: 600; fill: var(--ink); }
+.vchart__end--projected { font-weight: 500; fill: var(--muted); }
+.vchart__line--projected { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 6 4; }
+.vchart__legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); }
+.vchart__key { display: inline-flex; align-items: center; gap: 6px; }
+.vchart__key::before { content: ""; width: 18px; height: 0; border-top: 2px solid var(--amber-ink); }
+.vchart__key--projected::before { border-top: 2px dashed var(--muted); }
 .vchart__hit { fill: transparent; cursor: pointer; outline: none; }
 .vchart__hit:focus-visible { stroke: var(--amber); stroke-width: 2; }
 .vchart__tip {

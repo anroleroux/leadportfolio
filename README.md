@@ -39,8 +39,9 @@ whole submission loop:
 - **Home** — the companies; start one (you own all of it).
 - **Company** — its value, the one headline figure (estimated — from the
   forecasts once there are any — or set by the latest sale), a chart of
-  the value over time (each estimate, forecast, purchase, revenue and
-  expense that moved it; hover for what happened, or show it as a table), its
+  the value over time beside the projected value (likely case) as it stood
+  then (each estimate, forecast, purchase, revenue and expense that moved
+  either; hover for what happened, or show it as a table), its
   projected value further down as a check (low, likely and high, per part
   with a forecast, and the value as a percent of the likely case; owners
   set the discount rate), the parts
@@ -92,7 +93,7 @@ bodies plugs a mechanism in (see `docs/adr/`):
 | `hourlyRate(companyId)` → rand | the average monthly pay of the company's accepted positions ÷ 173.3 h; R200 while it has none |
 | `shareValue(companyId)` → rand | the latest purchase's value moved by `ledgerMove`, else the estimate |
 | `ledgerMove(companyId, sale, at)` → { value, before, after, scale } | the latest purchase's value + `scale` × (the projected value with everything recorded − the one with only what was recorded up to that purchase: revenue, expenses and positions' pay; likely case, today's forecasts, discounted to the purchase's year). `scale` = the purchase's value ÷ the projected value at the purchase (the forecasts accepted by then); 1 without forecasts then or while that isn't above zero |
-| `valueAt(companyId, at)` → rand | the value at a past moment: the latest purchase by then, moved by `ledgerMove` to then; else the estimate then. `valueHistory` takes it at every event, for the chart |
+| `valueAt(companyId, at)` → rand | the value at a past moment: the latest purchase by then, moved by `ledgerMove` to then; else the estimate then. `valueHistory` takes it, and `projectValue` then, at every event, for the chart |
 | `demandMultiplier(componentId, at)` → number | 1 when opened; × 1.1 with each purchase (restarting at 1.1 after the company's first); × 0.99 per day without one, never below 0.25 |
 | `valueAfter(before, multiplier, percent, isFirst)` → rand | the first purchase: before × multiplier; later: before × multiplier ^ min(1, percent ÷ 1%) |
 | `maxPurchase(componentId)` → percent | a third of what is open: the most one purchase may take |

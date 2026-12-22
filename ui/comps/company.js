@@ -32,8 +32,8 @@ function companyTemplate(state) {
                '<p class="phead__summary">' + esc(co.summary) + '</p>' +
            '</header>' +
            '<dl class="facts">' +
-               '<div><dt>' + (sale ? 'Value' : 'Estimated value') + '</dt><dd>' + esc(money(Math.round(shareValue(co.id)))) + '</dd></div>' +
-               '<div><dt>Projected value</dt><dd>' + (projected ? esc(money(Math.round(projected.likely))) : '—') + '</dd></div>' +
+               '<div><dt>' + (sale ? 'Value' : projected ? 'Estimated value (from forecasts)' : 'Estimated value') + '</dt><dd>' +
+                   esc(money(Math.round(shareValue(co.id)))) + '</dd></div>' +
                '<div><dt>Company budget</dt><dd>' + esc(money(budgetOf(co.id, null))) + '</dd></div>' +
                '<div><dt>In portfolios</dt><dd>' + esc(pct(roots.filter(isAccepted).reduce(function (s, r) { return s + r.stake; }, 0))) + '</dd></div>' +
                '<div><dt>Owners</dt><dd>' + rows.filter(function (r) { return r.party !== "company"; }).length + '</dd></div>' +
@@ -45,7 +45,6 @@ function companyTemplate(state) {
                              : ', moving the value toward ×' + esc(sale.what.split("×")[1]) + ' as far as its size warrants.') +
                  revenueNote(co.id, sale)
                : estimateNote(co.id)) + '</p>' +
-           (sale ? '<p class="block__note">For reference, the system\'s estimate today: ' + estimateParts(co.id) + '.</p>' : '') +
            valueChart(co.id) +
            projectionBlock(co.id, projected, isOwner) +
            openTable(co.id) +
@@ -251,6 +250,8 @@ function projectionBlock(companyId, projected, isOwner) {
                    (isOwner ? '<button class="btn btn--small btn--ghost" type="button" onclick="openSubmit({ kind: \'discount\', companyId: ' + companyId + ' })">' +
                        'Discount rate ' + esc(rate) + '%</button>' : '') +
                '</div>' +
+               (projected && latestSale(companyId) ? '<p class="block__note block__note--top">The value (' + esc(money(Math.round(market))) + ') is <strong>' +
+                   esc(Math.round(market / Math.max(1, projected.likely) * 100)) + '%</strong> of the likely case: how the market prices the company against its own forecasts.</p>' : '') +
                (projected ? '<dl class="facts facts--3">' +
                    '<div><dt>Low case</dt><dd>' + esc(money(Math.round(projected.low))) + '</dd></div>' +
                    '<div><dt>Likely</dt><dd>' + esc(money(Math.round(projected.likely))) + '</dd></div>' +

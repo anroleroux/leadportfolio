@@ -95,7 +95,8 @@ function submitContext(state, was) {
     if (state.kind === "origination") {
         var oc = componentById(state.componentId);
         return "As " + who + ", to originate " + oc.name + " — hold its stake (" + pct(companyStake(oc.id)) + " of the company) " +
-               "and accept submissions in it. Now held by " + partyName(originatorOf(oc.id)) + ", who decides.";
+               "and accept submissions in it. " +
+               (firstOriginatorOf(oc.id) ? "" : "Its first originator also gets its " + pct(ORIGINATOR_STAKE) + " originator task. ") + "Now held by " + partyName(originatorOf(oc.id)) + ", who decides.";
     }
     if (was) return "As " + who + ". The accepted version stays until this change is scored and accepted.";
     var where = state.positionId ? rowById("positions", state.positionId).title
@@ -351,6 +352,7 @@ function sendSubmit(event) {
         origs.push(orig);
         saveLocal("components", comps);
         saveLocal("originations", origs);
+        createOriginatorTask(root, at);
         closeSubmit();
         openPortfolio(root.id, root.id, "structure");
         return false;
@@ -401,9 +403,9 @@ function sendSubmit(event) {
         fields = { position_id: submit.positionId, party_id: me, starts_on: get("starts_on"), ends_on: null };
     } else if (kind === "task") {
         fields = was ? { component_id: was.component_id, parent_id: was.parent_id, assignee_id: was.assignee_id,
-                         progress: was.progress, completed_at: was.completed_at, position: was.position }
+                         kind: was.kind, progress: was.progress, completed_at: was.completed_at, position: was.position }
                      : { component_id: submit.componentId, parent_id: submit.parentId, assignee_id: null, progress: "open",
-                         completed_at: null, position: rowsOn("tasks", submit.componentId).length + 1 };
+                         kind: "work", completed_at: null, position: rowsOn("tasks", submit.componentId).length + 1 };
         fields.stake = Number(get("stake"));
         fields.hours = numberOrNull(get("hours"));
         fields.title = get("title");

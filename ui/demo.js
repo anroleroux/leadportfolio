@@ -17,7 +17,7 @@
    and this file stays out of its map.
    ============================================================ */
 
-var DEMO_VERSION = 18;
+var DEMO_VERSION = 19;
 
 var DEMO_AT = "2026-11-02T09:00:00Z";      // one timestamp for every seeded row
 
@@ -110,8 +110,12 @@ var DEMO_APPOINTMENTS = [
 ];
 
 var DEMO_TASKS = [
-    { id: 1, component_id: 1, parent_id: null, title: "Break the range down into products",
-      assignee_id: 1, progress: "done", stake: 0, hours: 16, completed_at: "2026-11-04T08:00:00Z", sub: [1] },
+    /* Each part's originator task, created with it; the MD-1's moved
+       from Thandi, who created it, to Pieter, its first originator. */
+    { id: 1, component_id: 1, parent_id: null, kind: "originator", title: "Originate Medium duty robotics",
+      assignee_id: 1, progress: "done", stake: 2, completed_at: "2026-11-03T10:00:00Z", position: 0, sub: [1] },
+    { id: 8, component_id: 2, parent_id: null, kind: "originator", title: "Originate MD‑1 Mobile Base",
+      assignee_id: 2, progress: "done", stake: 2, completed_at: "2026-11-03T10:00:00Z", position: 0, sub: [1] },
     { id: 2, component_id: 2, parent_id: null, title: "Drive module", assignee_id: 2, progress: "in_progress", stake: 10, hours: 80, sub: [2] },
     { id: 3, component_id: 2, parent_id: 2, title: "Drive module CAD", assignee_id: 2, progress: "done", stake: 8, hours: 40,        // Pieter, in his paid position: no stake
       completed_at: "2026-12-01T15:00:00Z", sub: [2] },
@@ -125,7 +129,8 @@ var DEMO_TASKS = [
     t.description = t.description || "";
     t.completed_at = t.completed_at || null;
     t.hours = t.hours || null;
-    t.position = i + 1;
+    t.kind = t.kind || "work";
+    if (t.position === undefined) t.position = i + 1;
     return t;
 });
 

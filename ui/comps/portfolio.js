@@ -152,7 +152,7 @@ function ownershipBlock(c, companyId) {
                               '<td>' + (w === null ? "—" : esc(money(Math.round(w)))) + '</td></tr>';
                    }).join("") + '</tbody>' +
                '</table>' +
-               '<p class="block__note">' + esc(pct(ORIGINATOR_STAKE)) + ' of every part is earned by its first originator, for expanding it, and stays theirs when someone else takes it over. ' +
+               '<p class="block__note">' + esc(pct(ORIGINATOR_STAKE)) + ' of every part is its originator task: earned by whoever created the part until a first originator is accepted, then theirs for good. ' +
                    'A task done in a paid position earns no stake: it stays with the originator.</p>' +
            '</section>';
 }
@@ -246,7 +246,7 @@ function taskRow(t, depth) {
                        : '') +
                    (canTake ? '<button class="btn btn--small" type="button" onclick="takeTask(' + t.id + ')">Take it</button>' : '') +
                    (canComplete ? '<button class="btn btn--small" type="button" onclick="completeTask(' + t.id + ')">Confirm done</button>' : '') +
-                   (isAccepted(t) ? '<button class="btn btn--ghost btn--small" type="button" ' +
+                   (isAccepted(t) && !isOriginatorTask(t) ? '<button class="btn btn--ghost btn--small" type="button" ' +
                        'onclick="openSubmit({ kind: \'task\', componentId: ' + currentId("components", t.component_id) + ', parentId: ' + t.id + ' })">+ Sub-task</button>' +
                        '<button class="btn btn--ghost btn--small" type="button" ' +
                        'onclick="openSubmit({ kind: \'task\', replacesId: ' + t.id + ' })">Suggest a change</button>' : '') +

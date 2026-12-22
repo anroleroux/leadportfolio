@@ -176,18 +176,19 @@ its **parent's** stake — a component's of its parent component's, a task's
 of its component's — and the stakes given out under one component never add
 up to more than 100%.
 
-Of every component's stake, `ORIGINATOR_STAKE` (2%) is reserved for
-breaking it down — like a task that no one else can take — and can't be
-given out. The other 98% is shared by its child components, its tasks and
+Every new component gets an **originator task** worth `ORIGINATOR_STAKE`
+(2%) of its stake, created accepted and completed, which no one can change
+or take. The other 98% is shared by its child components, its tasks and
 what its originator has **opened** to investors (an offering reserves it,
 bought or not); what is left is its **free** stake.
 
 Who owns a stake, worked out on read (only accepted rows count):
 
-- the **2% originator stake** is **earned** by the component's first
-  originator (its earliest accepted origination), and stays theirs when
-  someone else takes the component over; until it has an own originator
-  it is **held** by the one holding it;
+- the **originator task**'s 2% is **earned** by whoever created the
+  component (its `submitted_by`) for as long as it has no originator of
+  its own. The task moves to the first one accepted and stays theirs when
+  someone else takes the component over. It is earned even in a paid
+  position, and can't be sold while it can still move (ADR 0010);
 - a **completed** task's stake belongs to whoever did it (**earned**) —
   unless they held a paid position on that component when it was
   completed: paid work earns no stake, and it stays with the holder;
@@ -230,7 +231,8 @@ appointment's `position_id`, …) are not rewritten: they are followed through
 accepted replacements to the current version when read. The one exception
 to "never edited" is a task's working state — `assignee_id` and `progress`
 are set directly by the party doing the work, and `completed_at` by the
-approver above the assignee when they confirm it done.
+approver above the assignee when they confirm it done. An originator task's
+`assignee_id` is set by the system when the first originator is accepted.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -519,13 +521,14 @@ time open to anyone; salaried work is paid through positions instead.
 | `id` | integer | PK |
 | `component_id` | integer | → `components.id` |
 | `parent_id` | integer \| null | → `tasks.id`; null for a top-level task |
+| `kind` | text | `work` \| `originator` (created by the system with every new component: accepted, completed, 2% stake, no hours; can't be changed) |
 | `title` | text | |
 | `description` | text | |
-| `assignee_id` | integer \| null | → `parties.id`; anyone may take an open task |
+| `assignee_id` | integer \| null | → `parties.id`; anyone may take an open task. For an `originator` task: the component's creator, then its first originator |
 | `progress` | text | `open` \| `in_progress` \| `done` (only meaningful once `status` is `accepted`) |
 | `stake` | number | percent of its component's stake (0 for none); its own, not its parent task's |
 | `hours` | number \| null | the work it takes, estimated by the submitter (changeable like any field); once completed outside a paid position, it counts toward the company's estimate |
-| `completed_at` | text \| null | when the approver above `assignee_id` confirmed it done; from then the task is final and its stake is earned by `assignee_id`, unless they then held a paid position on the component |
+| `completed_at` | text \| null | when the approver above `assignee_id` confirmed it done; from then the task is final and its stake is earned by `assignee_id`, unless they then held a paid position on the component (an `originator` task is always earned) |
 | `position` | integer | order among siblings |
 | `created_at` | text | |
 | + submission fields | | |

@@ -65,7 +65,7 @@ function companyTemplate(state) {
                    }).join("") + '</tbody>' +
                '</table>' +
                '<p class="block__note">Held stakes become earned as tasks are completed, or bought as investors buy; ' +
-                   'the 2% for breaking a part down is earned by its first originator. ' +
+                   'the 2% originator task of a part is earned by whoever created it, until its first originator takes it over. ' +
                    'The percentages only move when work is done or stakes are sold; their worth moves with each sale.</p>' +
            '</section>' +
 

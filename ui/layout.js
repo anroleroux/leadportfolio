@@ -166,8 +166,8 @@ function ownOriginatorOf(componentId) {
 }
 
 /* Whoever first originated a component (earliest accepted
-   origination): they earn its ORIGINATOR_STAKE, and keep it when
-   someone else takes the component over. */
+   origination): its originator task goes to them, and stays theirs
+   when someone else takes the component over. */
 function firstOriginatorOf(componentId) {
     var mine = loadLocal("originations").filter(function (o) {
         return currentId("components", o.component_id) === componentId && isAccepted(o);
@@ -225,8 +225,9 @@ function levyRate(companyId) {
 
 var SCORE_SCALE = [1, 2, 3, 4, 5];   // what the score buttons offer
 
-/* Percent of every component's stake reserved for its originator, for
-   the effort of expanding it: no one else can take it. */
+/* The stake of a component's originator task, in percent of the
+   component's: created accepted and completed with every new
+   component, so no one else can take it. */
 var ORIGINATOR_STAKE = 2;
 
 /* ---- Ownership ----
@@ -236,14 +237,13 @@ var ORIGINATOR_STAKE = 2;
    task's or offering's stake a percent of its component's. All
    percentages here are converted to percent *of the company*.
 
-   Within a component's stake: ORIGINATOR_STAKE is earned by its first
-   originator (held by the originator holding it until it has one);
-   an offering reserves the stake it opens: what is bought is the
+   Within a component's stake: an offering reserves the stake it opens: what is bought is the
    buyers', the rest is held; children and tasks take
    their parts; the rest is held by the originator. A completed task's
    stake is earned by whoever did it — unless they held a paid position
-   on the component then, when it stays with the originator. Only
-   accepted rows count. */
+   on the component then, when it stays with the originator. The
+   originator task is always earned, by the component's creator until
+   it moves to the first originator. Only accepted rows count. */
 
 function directHolding(companyId, partyId) {
     return loadLocal("holdings").filter(function (h) { return h.company_id === companyId && h.party_id === partyId; })
@@ -284,7 +284,7 @@ function stakeTakers(componentId) {
 /* Room left in a component's stake (percent of it), leaving out one
    row (the one a replacement would supersede). */
 function stakeLeft(componentId, exceptModel, exceptId) {
-    var takers = stakeTakers(componentId), used = ORIGINATOR_STAKE;
+    var takers = stakeTakers(componentId), used = 0;
     Object.keys(takers).forEach(function (m) {
         takers[m].forEach(function (r) { if (!(m === exceptModel && r.id === exceptId)) used += r.stake || 0; });
     });
@@ -302,10 +302,43 @@ function heldPositionOn(partyId, componentId, date) {
 }
 
 /* Whoever earns a completed task's stake, or null (not completed, or
-   done in a paid position — then it stays with the originator). */
+   done in a paid position — then it stays with the originator). The
+   originator task is earned whatever position its party holds. */
 function earnerOf(t) {
     if (!t.completed_at || !t.assignee_id) return null;
+    if (isOriginatorTask(t)) return t.assignee_id;
     return heldPositionOn(t.assignee_id, currentId("components", t.component_id), t.completed_at) ? null : t.assignee_id;
+}
+
+/* ---- The originator task ----
+   Every new component gets one: accepted and completed at once, its
+   stake earned by whoever created the component. It moves once, to the
+   first originator accepted, and never again. */
+
+function isOriginatorTask(t) { return t.kind === "originator"; }
+
+function originatorTaskOf(componentId) {
+    return rowsOn("tasks", componentId).filter(function (t) { return isOriginatorTask(t) && isAccepted(t); })[0] || null;
+}
+
+function createOriginatorTask(component, at) {
+    var rows = loadLocal("tasks");
+    rows.push({ id: nextLocalId("tasks"), component_id: component.id, parent_id: null, kind: "originator",
+                title: "Originate " + component.name, description: "", assignee_id: component.submitted_by,
+                progress: "done", stake: ORIGINATOR_STAKE, hours: null, completed_at: at, position: 0,
+                created_at: at, submitted_by: component.submitted_by, replaces_id: null, score: null,
+                status: "accepted", accepted_at: at, accepted_by: component.accepted_by });
+    saveLocal("tasks", rows);
+}
+
+/* What a party earned from originator tasks that can still move to a
+   first originator (percent of the company): not theirs to sell yet. */
+function movableOriginatorStake(companyId, partyId) {
+    return loadLocal("tasks").filter(function (t) {
+        if (!isOriginatorTask(t) || t.assignee_id !== partyId) return false;
+        var c = currentId("components", t.component_id), root = rootOf(c);
+        return root && root.company_id === companyId && !firstOriginatorOf(c);
+    }).reduce(function (sum, t) { return sum + companyStake(currentId("components", t.component_id)) * t.stake / 100; }, 0);
 }
 
 /* A component's open offering (accepted, current), or null. */
@@ -316,9 +349,7 @@ function offeringOf(componentId) {
 /* Hand out a component's stake (pct, percent of the company) to its
    owners by calling add(partyId, "held" | "earned" | "bought", pct). */
 function spreadStake(c, pct, add) {
-    var holder = originatorOf(c.id), first = firstOriginatorOf(c.id), takers = stakeTakers(c.id), left = 100 - ORIGINATOR_STAKE;
-    /* Like a task: earned by its first originator, held until it has one. */
-    add(first || holder, first ? "earned" : "held", pct * ORIGINATOR_STAKE / 100);
+    var holder = originatorOf(c.id), takers = stakeTakers(c.id), left = 100;
     takers.components.forEach(function (k) {
         left -= k.stake;
         spreadStake(k, pct * k.stake / 100, add);
@@ -388,7 +419,8 @@ function sellable(companyId, partyId, kind) {
     var listed = salesOf(companyId).filter(function (sa) {
         return sa.status === "open" && sa.seller_id === partyId && sa.kind === kind;
     }).reduce(function (sum, sa) { return sum + sa.percent; }, 0);
-    return Math.max(0, Math.round((own - listed) * 1e6) / 1e6);
+    var movable = kind === "earned" ? movableOriginatorStake(companyId, partyId) : 0;
+    return Math.max(0, Math.round((own - listed - movable) * 1e6) / 1e6);
 }
 
 function listSale(companyId, kind, percent) {
@@ -1073,8 +1105,15 @@ function acceptSubmission(model, id) {
     var row = rowById(model, id);
     if (!row || !canAccept(model, row)) return;
     var at = nowIso();
+    var originated = model === "originations" ? currentId("components", row.component_id) : null;
+    var firstOriginator = originated !== null && !firstOriginatorOf(originated);
     if (row.replaces_id) updateRow(model, row.replaces_id, { status: "superseded" });
     updateRow(model, id, { status: "accepted", accepted_at: at, accepted_by: actingPartyId() });
+    if (model === "components" && !row.replaces_id) createOriginatorTask(rowById(model, id), at);
+    if (firstOriginator) {
+        var task = originatorTaskOf(originated);
+        if (task) updateRow("tasks", task.id, { assignee_id: row.party_id });
+    }
     /* Accepted money comes in through the ledger. */
     if (model === "investments" && row.kind === "money") {
         var c = currentId("components", row.component_id);

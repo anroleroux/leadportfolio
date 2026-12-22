@@ -12,9 +12,14 @@ an ADR.
     (× 0.3 ^ 0.001). Still open: the company's *first* purchase sets the value outright,
     however small it is.
 
-2. **The value after the first sale ignores new money and revenue.**
-    Given a company valued by a sale, when it earns a lot of revenue or takes in a large
-    investment, then its value reflects it. Today only sales move it.
+2. **Recorded money moves the value, but not all of it is recorded.**
+    Given a company valued by a purchase, when it records revenue or expenses, then its
+    value moves in proportion to the projected value (ADR 0009). Still open: pay is
+    worked out from appointments at the position's current pay, not from what was
+    paid (pay isn't in the ledger), so a pay change re-prices past years; an
+    originator can leave expenses unrecorded; and a projected value near zero at the
+    latest purchase makes the proportion swing hard. Money investments don't move the
+    value, by decision.
 
 3. **Work in the estimate is self-reported.**
     Given task hours estimated by their submitter and time investments valued by their
@@ -91,9 +96,36 @@ an ADR.
     Given any series of allocations, purchases, sales, buy-backs and completed tasks,
     then the company's ownership adds up to exactly 100%, despite rounding.
 
+## Projections
+
+18. **Nothing after the last forecast year.**
+    Given a product that keeps earning after its five forecast years, then its value
+    after them counts (a terminal value). Today the projection stops at the last year,
+    so long-lived products are undervalued.
+
+19. **Forecasts are guesses, checked only by scores.**
+    Given an optimistic forecast, then the projected value doesn't simply follow it.
+    Today the approver's acceptance and others' scores are the only check; nothing yet
+    compares a forecast with the revenue and costs that later reach the ledger.
+
+20. **Purchases and projections disagree.**
+    Given purchases have valued the company at well under (or over) its likely
+    projected value, then something reconciles the two. Today the projection is the
+    estimate only until the first purchase; after it, only recorded revenue, expenses and pay carry
+    through, in proportion, and a better forecast moves nothing.
+
+21. **One discount rate for every part.**
+    Given a proven service and an untried product in one company, then the riskier
+    part's profit is marked down more. Today one rate applies to all, and changing it
+    re-prices past estimates too.
+
+22. **Shared costs counted twice, or not at all.**
+    Given a project that builds a product, then its cost is in one forecast only.
+    Today each part forecasts its own figures and nothing checks the split.
+
 ## Later
 
-18. **Pay through the ledger.** Not now, by decision: pay per month is shown beside the
+23. **Pay through the ledger.** Not now, by decision: pay per month is shown beside the
     budget.
-19. **Two buyers at once.** Online, when two investors buy the last of what is open
+24. **Two buyers at once.** Online, when two investors buy the last of what is open
     or the same sale at the same moment, then only one purchase goes through.

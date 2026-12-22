@@ -6,8 +6,13 @@ portfolio; its originator splits that stake over the portfolio's parts and
 their tasks, and hands parts to other originators. Completing a task earns
 its stake (unless it was done in a paid position), and every stake is worth
 more as the company's value grows. No one names a price: the system **estimates**
-a company's value at the start; its first purchase is the ground truth,
-and every later one moves the value by its demand and size. Originators
+a company's value at the start — from the **forecasts** of its parts
+(each part's revenue and cost per year in a low, likely and high case,
+discounted to today and added up), or, before any, from the money, time
+and work put in; its first purchase is the ground truth,
+every later one moves the value by its demand and size, and revenue
+recorded since the latest purchase moves it in proportion to the
+projected value it adds. Originators
 **open** part of a component's stake to investors — at most a third of it
 bought at a time — and it sells at the company's value × that component's
 **demand multiplier**, falling each day no one buys and rising when they do.
@@ -32,7 +37,15 @@ one demo company and portfolio, and the screens cover ownership and the
 whole submission loop:
 
 - **Home** — the companies; start one (you own all of it).
-- **Company** — its value (estimated, or set by the latest sale), the parts
+- **Company** — its value, the one headline figure (estimated — from the
+  forecasts once there are any — or set by the latest sale), a chart of
+  the value over time beside the projected value as it stood then (the
+  likely case as a line, the low – high range shaded, which can be hidden
+  to zoom in on the value; each estimate, forecast, purchase, revenue and expense that moved
+  either; hover for what happened, or show it as a table), its
+  projected value further down as a check (low, likely and high, per part
+  with a forecast, and the value as a percent of the likely case; owners
+  set the discount rate), the parts
   open to investors with their demand multipliers, who owns what
   (direct, held as originator, earned, bought) and what it is worth;
   stakes for sale (sell yours, buy someone's, or sell to the company when
@@ -44,6 +57,8 @@ whole submission loop:
   (apply to originate it), who owns its stake, investors (what is open,
   its demand multiplier and price; buy some, or open part of the stake as
   its originator), the multiplier also shown on the part in the tree,
+  its forecast (revenue, cost and profit per year, and the projected value
+  of it and everything below it; submit one, or suggest a change),
   positions (apply), tasks (each with a stake: anyone takes an open one and
   moves it on; the authority above the one who did it confirms it done, and
   its stake is earned — unless they did it in a paid position), investments,
@@ -73,9 +88,13 @@ bodies plugs a mechanism in (see `docs/adr/`):
 |---|---|
 | `authorityOf(componentId)` → party id | the originator holding the component: its own, else the nearest above |
 | `approverOf(componentId, submitterId)` → party id | the first originator up the tree — the component's own, then each own originator above — who isn't the submitter; the originator at the top accepts their own (ADR 0005) |
-| `estimateValue(companyId, at)` → { value, … } | before any purchase: money put in + time invested + unpaid task hours × `hourlyRate` + 3 × the last 12 months' revenue, at least R100,000, as of `at` (see "Estimating a company's value") |
+| `estimateValue(companyId, at)` → { value, … } | before any purchase: the likely case of `projectValue` once any part has a forecast; else money put in + time invested + unpaid task hours × `hourlyRate` + 3 × the last 12 months' revenue; at least R100,000, as of `at` (see "Estimating a company's value") |
+| `projectValue(companyId, at)` → { low, likely, high, forecasts, rate } \| null | every accepted forecast's profit per future year ÷ (1 + `discountRate`) ^ years from now, added up over the parts; null while no part has one |
+| `discountRate(companyId)` → percent | the company's `discount_rate`, else 40 |
 | `hourlyRate(companyId)` → rand | the average monthly pay of the company's accepted positions ÷ 173.3 h; R200 while it has none |
-| `shareValue(companyId)` → rand | the latest sale's implied value, else the estimate |
+| `shareValue(companyId)` → rand | the latest purchase's value moved by `ledgerMove`, else the estimate |
+| `ledgerMove(companyId, sale, at)` → { value, before, after, scale } | the latest purchase's value + `scale` × (the projected value with everything recorded − the one with only what was recorded up to that purchase: revenue, expenses and positions' pay; likely case, today's forecasts, discounted to the purchase's year). `scale` = the purchase's value ÷ the projected value at the purchase (the forecasts accepted by then); 1 without forecasts then or while that isn't above zero |
+| `valueAt(companyId, at)` → rand | the value at a past moment: the latest purchase by then, moved by `ledgerMove` to then; else the estimate then. `valueHistory` takes it, and `projectValue` then, at every event, for the chart |
 | `demandMultiplier(componentId, at)` → number | 1 when opened; × 1.1 with each purchase (restarting at 1.1 after the company's first); × 0.99 per day without one, never below 0.25 |
 | `valueAfter(before, multiplier, percent, isFirst)` → rand | the first purchase: before × multiplier; later: before × multiplier ^ min(1, percent ÷ 1%) |
 | `maxPurchase(componentId)` → percent | a third of what is open: the most one purchase may take |
@@ -141,7 +160,8 @@ companies ─┬─< holdings >── parties                (who owns the compa
                                                     ├─< offerings ──< purchases >── parties
                                                     ├─< positions ──< appointments >── parties
                                                     ├─< tasks ──< tasks (parent_id: breakdown)
-                                                    └─< investments >── parties
+                                                    ├─< investments >── parties
+                                                    └─< forecasts                 (one accepted per component)
 parties ─┬── submission fields on every submission (replaces_id: a change to an accepted row)
          └─< scores >── any submission (submission_model, submission_id)
 ```
@@ -192,7 +212,7 @@ way — they are sold by opening the part to investors.
 ### Submission fields
 
 Every **submission** — `components` (except a portfolio's root),
-`originations`, `offerings`, `positions`, `appointments`, `tasks` and `investments` — carries the same
+`originations`, `offerings`, `positions`, `appointments`, `tasks`, `investments` and `forecasts` — carries the same
 fields. Anyone may submit. Submissions are never rejected: parties
 **score** them, and the scores help the **approver** select the next best
 item to **accept**. The approver is always an authority *above* the
@@ -229,6 +249,7 @@ approver above the assignee when they confirm it done.
 | `slug` | text | unique; URL segment |
 | `name` | text | |
 | `summary` | text | |
+| `discount_rate` | number | percent a year that forecast profit is marked down by (see "Projected value"); 40 when a company starts; set directly by an owner |
 | `created_at` | text | |
 
 Starting a company gives its starter a 100% holding.
@@ -362,6 +383,21 @@ steps up.
    open on the component, so no investor buys everything at once.
 6. **Sales between owners and buy-backs** go at the company value (no
    multiplier) and don't move it: they aren't tied to one component.
+7. **Revenue and expenses move the value** after the latest purchase
+   (`ledgerMove`): what is recorded — and positions' pay — replaces the
+   forecast's revenue and cost (see "Projected value"), and the value moves by
+   the change in projected value, in proportion — × the purchase's value ÷
+   the projected value at the purchase, so a company bought at 90% of its
+   projection moves 90% as far. Earn more or spend less than forecast and
+   it rises, earn less or spend more and it falls. Both projections use
+   today's forecasts and are discounted to the purchase's year, so a
+   changed forecast or the passing of time doesn't move it, only what is
+   recorded — and pay, which builds up day by day while a position is
+   held. A ledger line counts from when it was recorded (`created_at`),
+   not only its date, so revenue recorded after a purchase on the same day
+   counts after it. The next purchase starts from the moved value.
+   **Money investments don't move it**: a loan or revenue-share funding
+   is owed back; ownership is bought through purchases, at their price.
 
 So a part nobody wants gets cheaper every day until someone buys — and
 that purchase pulls the company's value down a little; a part in demand
@@ -370,9 +406,14 @@ costs more with each purchase, and each purchase lifts the value.
 ### Estimating a company's value
 
 What `estimateValue` does now, and where it could go (pick one, or blend
-them, behind the same function):
+them, behind the same function). Either way it is the value until the
+company's first purchase; after that purchases set the value and
+recorded revenue and expenses move it (see "Pricing").
 
-- **Now — cost, work and income**, as of a moment (the first purchase
+- **Now, once any part has an accepted forecast — projected profit**:
+  the likely case of the projected value (see "Projected value"), at
+  least R100,000. As of a moment, only forecasts accepted by then count.
+- **Now, before any forecast — cost, work and income**, as of a moment (the first purchase
   uses the estimate at its own time):
   - money put in at risk — money investments, from the ledger;
   - time put in — accepted `time` investments at their stated value;
@@ -383,12 +424,55 @@ them, behind the same function):
   - + 3 × the last 12 months' revenue;
   - at least R100,000.
   So a company built with time, not money, is worth the work in it.
-- **Income**: discounted future earnings from revenue growth in the
-  ledger; better once there are a few months of revenue.
+- **Income from the ledger**: replace each part's guessed past years
+  with its actual revenue and costs, and fit the coming years to them
+  once there are a few months of revenue.
 - **Comparables**: the value per rand of revenue (or per completed task)
   of other companies on the platform once they have sales.
 - **Score-weighted**: weight the work by its submissions' scores, so
   well-rated breakdowns count for more.
+
+### `forecasts`
+
+What a component is expected to bring in and cost, year by year — its
+**own** figures, not its parts' (they carry their own). Guessed bottom-up,
+part by part, and replaced with better guesses as real figures come in.
+Anyone may submit one; the approver above the submitter accepts. One
+accepted forecast per component — a new one is a change to it
+(`replaces_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | integer | PK |
+| `component_id` | integer | → `components.id` |
+| `years` | array | one entry per year, in order: `{ year, revenue_low, revenue_likely, revenue_high, cost_low, cost_likely, cost_high }` — rand for that calendar year. Each **case** is a whole scenario: `low` is things going badly (lower revenue, usually higher cost), `high` going well. The form fills a blank low or high with the likely figure |
+| `created_at` | text | |
+| + submission fields | | |
+
+### Projected value
+
+A forecast year's **profit** is its revenue − cost, in each case. Each
+profit is **discounted** to today: this year's counts in full, next year's
+÷ (1 + rate), the year after ÷ (1 + rate)², … at the company's
+`discount_rate` — so at 40%, R140 next year is worth R100 today. Years
+before the base year are left out.
+
+**Recorded money replaces the forecast's**: the `revenue` transfers to a
+component in a calendar year take the place of its forecast revenue for
+that year, and its `expense` transfers the place of its forecast cost, in
+every case — all of it once the year is over (nothing recorded is nothing
+earned, or spent), at least it in the current year. A year with records
+and no forecast counts just those. Service payments between parts count
+for neither (the money stays in the company). **Pay** counts as cost
+too: pay isn't in the ledger yet, so each accepted appointment's monthly
+pay (its position's current version) is counted for the days it was held
+in the year, up to today while it is open. A component's
+projected value is its own forecast's plus its accepted children's; the
+company's is the sum of its portfolios'. All three cases are shown; the
+likely one is the estimate. Changing the discount rate re-prices every
+forecast at once. Nothing beyond the last forecast year counts (no
+terminal value), so a forecast that stops early undervalues a part that
+keeps earning.
 
 ### `positions`
 
@@ -511,7 +595,7 @@ submitted, and never edited.
 | `description` | text | |
 | `on` | text | date |
 | `recorded_by` | integer | → `parties.id` |
-| `created_at` | text | |
+| `created_at` | text | when it was recorded; it counts toward the value from the later of this and `on` |
 
 | `kind` | From → to | Recorded by |
 |---|---|---|
@@ -533,7 +617,7 @@ mechanism can recombine them later. Scores are anonymous to other parties:
 | Field | Type | Notes |
 |---|---|---|
 | `id` | integer | PK |
-| `submission_model` | text | `components` \| `originations` \| `offerings` \| `positions` \| `appointments` \| `tasks` \| `investments` |
+| `submission_model` | text | `components` \| `originations` \| `offerings` \| `positions` \| `appointments` \| `tasks` \| `investments` \| `forecasts` |
 | `submission_id` | integer | → that model's `id` |
 | `party_id` | integer | → `parties.id`; the scorer. Unique with the two fields above |
 | `value` | number | its meaning is the scoring mechanism's |
@@ -545,7 +629,10 @@ mechanism can recombine them later. Scores are anonymous to other parties:
   transfers into it less transfers out of it. Pay isn't in the ledger yet:
   the screens show **pay / month** (weekly pay × 52 / 12) beside it.
 - **Value** of a company (`shareValue`) = the latest purchase's
-  `value_after`; before the first purchase, the estimate.
+  `value_after`, moved by the revenue and expenses recorded since (`ledgerMove`);
+  before the first purchase, the estimate.
+- **Projected value** of a component (its own forecast and everything
+  below it) and of the company, in each case — see "Projected value".
 - **Demand multiplier** of a component open to investors — see "Pricing".
 - **Originator** of a component = its latest accepted origination's party,
   else the nearest above.
@@ -565,19 +652,36 @@ later replace the originators' authority.
 
 ### Seeding
 
-`ui/demo.js` writes every model from one example — Thandi owns Nkosi
-Robotics, allocates 10% to the "Medium duty robotics product range" and
-splits it; Pieter originates the prototype project, Sipho has earned one
-task's stake (24 h of unpaid work) and invested 150 h of his time on the
-arm (R45,000), tasks carry hours, Lerato's firmware was done in her paid position, 30% of MD‑1
-and 20% of MD‑Arm are open to investors, Karoo bought 10% of MD‑1 two days
-after it opened (the estimate R543,000 × demand 0.98 — the first purchase,
-so the value became R532,193) and later 5% of MD‑Arm at demand 0.87 (a
-small purchase below demand, easing the value to R522,836), Pieter asks to open 15% of the prototype, Sipho has put
-his earned stake up for sale, and the
-ledger holds
-investments, a grant, a service payment, an expense and a revenue with its
-levy. Seven more parties (Naledi Khumalo, Johan Botha, Ayesha Patel,
-Mandla Zulu, Riaan Smit, Fynbos Capital, Ubuntu Makers Co-op) have nothing
-yet, to test with — reseeding whenever `DEMO_VERSION` changes
+`ui/demo.js` writes every model from one small example. Thandi owns Nkosi
+Robotics and allocates 10% of it to one portfolio, "Medium duty
+robotics", with one product under it: the MD‑1 Mobile Base (60% of the
+portfolio's stake), which Pieter originates.
+
+- **Forecasts** — both parts carry a full forecast for 2026–2031 in all
+  three cases, accepted on 2026-11-05: the MD‑1 (pilots only in 2026,
+  about eight units in 2027, growing to R9.7m likely revenue in 2031) and
+  the portfolio's own overhead (the coordinator, cost only). At the
+  company's 40% discount rate they put its starting value at R1,416,521
+  (the likely case; −R1,527,321 low, R3,506,251 high). Karoo suggests a
+  more optimistic MD‑1 forecast, waiting for Pieter.
+- **Value over time** — R100,000 when the company starts; R505,000 the
+  next day, by cost, from the money put in; R1,416,521 from the
+  forecasts; Karoo buys 10% of MD‑1's stake on 2026-12-10 at demand
+  ×0.98 (the first purchase: R1,386,632) and 5% more on 2026-12-15 at
+  ×1.05 (R1,405,508); the first pilot MD‑1 sold on 2026-12-18 (R95,000,
+  against R0 forecast for 2026) lifts it to R1,499,769.
+- **Work** — positions on the MD‑1 (Pieter, Lerato) and the portfolio
+  (Thandi), with a pending pay rise and Sipho applying; tasks with stakes
+  and hours: Sipho earned the gearbox task's stake (unpaid), Pieter's CAD
+  was done in his paid position, two alternative chassis tasks wait to be
+  accepted. Money, time and an asset invested, all on the MD‑1 or the
+  portfolio.
+- **Ownership** — 30% of MD‑1's stake is open to investors; Sipho has put
+  his earned stake (0.24% of the company) up for sale.
+- **Ledger** — the investments, an expense, both purchases, the pilot
+  revenue with its levy, and a grant.
+
+Seven more parties (Naledi Khumalo, Johan Botha, Ayesha Patel, Mandla
+Zulu, Riaan Smit, Fynbos Capital, Ubuntu Makers Co-op) have nothing yet,
+to test with. Everything is rewritten whenever `DEMO_VERSION` changes
 (stored under `demo_version`).

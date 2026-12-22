@@ -104,6 +104,7 @@ function componentDetail(state, c) {
            '</dl>' +
            (isAccepted(c) ? ownershipBlock(c, co) : '') +
            (isAccepted(c) ? offeringSection(c, offerings) : '') +
+           (isAccepted(c) ? forecastSection(c, co) : '') +
            detailSection("Positions", "position", c.id, positions.map(positionRow).join(""), "No positions yet.") +
            detailSection("Tasks", "task", c.id, taskTree(tasks, null, 0), "No tasks yet.") +
            detailSection("Investments", "investment", c.id, investments.map(investmentRow).join(""), "No investments yet.") +
@@ -314,6 +315,68 @@ function offeringSection(c, offerings) {
                (!open && !pending.length ? '<p class="block__empty">Not open to investors. As its originator you can open part of its free stake (' +
                    esc(pct(free)) + ') to them; the system sets the price.</p>' : '') +
            '</section>';
+}
+
+/* The component's forecast: its own revenue and cost per year in each
+   case, and its projected value — its own plus its parts'. */
+function forecastSection(c, companyId) {
+    var f = forecastOf(c.id), p = projectComponent(c.id), rate = discountRate(companyId);
+    var pending = rowsOn("forecasts", c.id).filter(isSubmitted);
+    var range = function (o) {
+        return money(Math.round(o.likely)) + ' <span class="row__sub">(' + money(Math.round(o.low)) + ' – ' + money(Math.round(o.high)) + ')</span>';
+    };
+    var below = p.forecasts - (f ? 1 : 0);
+    return '<section class="block">' +
+               '<div class="block__head"><h3>Forecast</h3>' +
+                   (f ? '<button class="btn btn--ghost btn--small" type="button" onclick="openSubmit({ kind: \'forecast\', replacesId: ' + f.id + ' })">Suggest a change</button>'
+                      : '<button class="btn btn--small" type="button" onclick="openSubmit({ kind: \'forecast\', componentId: ' + c.id + ' })">+ Submit forecast</button>') +
+               '</div>' +
+               (f || p.years ? forecastTable(f, p.years || []) : '<p class="block__empty">No forecast of its own yet: what revenue and cost do you expect from this part each year?</p>') +
+               pending.map(function (pf) {
+                   var pv = presentValue(pf, rate);
+                   return '<ul class="rows"><li class="row is-submitted"><div class="row__main"><p class="row__title">' +
+                              esc(pf.replaces_id ? "A change to this forecast" : "A forecast") + ' ' + statusTag(pf) + '</p>' +
+                              '<p class="row__meta">by ' + esc(partyName(pf.submitted_by)) + ' · ' + pf.years.length + ' years · worth ' +
+                              esc(money(Math.round(pv.likely))) + ' today (likely) · accepted by ' + esc(partyName(approverOfSubmission("forecasts", pf))) + '</p>' +
+                          '</div></li></ul>';
+               }).join("") +
+               (p.forecasts ? '<dl class="facts facts--3">' +
+                   '<div><dt>Projected value, likely</dt><dd>' + esc(money(Math.round(p.likely))) + '</dd></div>' +
+                   '<div><dt>Low case</dt><dd>' + esc(money(Math.round(p.low))) + '</dd></div>' +
+                   '<div><dt>High case</dt><dd>' + esc(money(Math.round(p.high))) + '</dd></div>' +
+               '</dl>' : '') +
+               '<p class="block__note">' + (p.forecasts
+                   ? 'Each year\'s profit discounted to today at ' + esc(rate) + '% a year' +
+                     (f ? ': this part\'s own ' + range(p.own) : '') +
+                     (below ? (f ? ', plus ' : ': ') + below + ' forecast' + (below === 1 ? '' : 's') + ' below it' : '') + '. It adds up into the company\'s projected value.'
+                   : 'Each part carries its own forecast; they add up, discounted at ' + esc(rate) + '% a year, into the company\'s projected value.') + '</p>' +
+           '</section>';
+}
+
+/* A part's years as they stand — its forecast, with recorded revenue
+   in place of the forecast's: revenue, cost and profit in the likely
+   case, the low – high range beneath, and what the ledger recorded. */
+function forecastTable(f, years) {
+    var cell = function (y, key) {
+        var v = key === "profit" ? function (s) { return yearProfit(y, s); } : function (s) { return y[key + "_" + s]; };
+        return '<td>' + esc(money(Math.round(v("likely")))) +
+               (v("low") !== v("likely") || v("high") !== v("likely")
+                   ? '<br><small class="row__sub">' + esc(money(Math.round(v("low")))) + ' – ' + esc(money(Math.round(v("high")))) + '</small>' : '') + '</td>';
+    };
+    return '<table class="table">' +
+               '<thead><tr><th>Year</th><th>Revenue</th><th>Cost</th><th>Profit</th></tr></thead>' +
+               '<tbody>' + years.map(function (y) {
+                   var planned = f && f.years.filter(function (x) { return x.year === y.year; })[0];
+                   var rec = function (k, label) {
+                       return y["recorded_" + k] === null ? '' : '<br><small class="row__sub">' + esc(money(Math.round(y["recorded_" + k]))) + ' ' + label +
+                              (planned ? ' of ' + esc(money(Math.round(planned[k + "_likely"])) ) + ' forecast' : '') + '</small>';
+                   };
+                   return '<tr><td>' + esc(y.year) + rec("revenue", "earned") + rec("cost", y.recorded_pay ? "spent, " + money(Math.round(y.recorded_pay)) + " of it pay" : "spent") + '</td>' +
+                          cell(y, "revenue") + cell(y, "cost") + cell(y, "profit") + '</tr>';
+               }).join("") + '</tbody>' +
+           '</table>' +
+           '<p class="block__note">Likely case, with the low – high range beneath. Revenue and expenses recorded in the ledger, and the pay of its positions, replace the forecast\'s revenue and cost: ' +
+               'all of it once a year is over, at least it this year.' + (f ? ' Forecast submitted by ' + esc(partyName(f.submitted_by)) + '.' : ' No forecast: only what is recorded counts.') + '</p>';
 }
 
 /* The component's budget: its lines in the company ledger. The

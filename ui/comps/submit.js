@@ -9,7 +9,8 @@
    party, a purchase (an investor buys from a part open to them), a sale
    (an owner puts what they own up for sale), and the
    ledger lines — revenue, expense, service (kept by the originator
-   holding the part) and grant (by an owner). */
+   holding the part) and grant (by an owner), and an owner setting the
+   company's discount rate. A forecast is a submission like any other. */
 
 var SUBMIT_TITLES = {
     company: "Start a company", origination: "Apply to originate", offering: "Open to investors",
@@ -17,7 +18,8 @@ var SUBMIT_TITLES = {
     grant: "Grant to a part", sale: "Sell a stake",
     portfolio: "Start a portfolio", party: "New party", component: "Submit a component",
     position: "Submit a position", appointment: "Apply for a position", task: "Submit a task",
-    investment: "Submit an investment", revenue: "Record revenue"
+    investment: "Submit an investment", revenue: "Record revenue",
+    forecast: "Submit a forecast", discount: "Set the discount rate"
 };
 
 function submitTemplate(state) {
@@ -41,12 +43,12 @@ function submitTemplate(state) {
 function submitModel(kind) {
     return { company: "companies", origination: "originations", offering: "offerings", purchase: "purchases",
              portfolio: "components", component: "components", position: "positions", appointment: "appointments",
-             task: "tasks", investment: "investments", party: "parties",
+             task: "tasks", investment: "investments", party: "parties", forecast: "forecasts", discount: "companies",
              revenue: "transfers", expense: "transfers", service: "transfers", grant: "transfers", sale: "sales" }[kind];
 }
 
 function submitIsDirect(kind) {
-    return ["company", "portfolio", "party", "purchase", "revenue", "expense", "service", "grant", "sale"].indexOf(kind) !== -1;
+    return ["company", "portfolio", "party", "purchase", "revenue", "expense", "service", "grant", "sale", "discount"].indexOf(kind) !== -1;
 }
 
 function submitContext(state, was) {
@@ -75,6 +77,17 @@ function submitContext(state, was) {
         return "From " + componentById(state.componentId).name + "'s budget (" +
                money(budgetOf(rootOf(state.componentId).company_id, state.componentId)) + "). Recorded at once." +
                (state.kind === "revenue" ? " " + Math.round(levyRate(rootOf(state.componentId).company_id) * 100) + "% goes to the company as levy." : "");
+    }
+    if (state.kind === "discount") {
+        return "How much a year's wait marks future profit down, for every forecast in " + companyById(state.companyId).name +
+               ". At 40%, a profit of R140 expected next year counts as R100 today. Early-stage companies often use 30–50%. Saved at once.";
+    }
+    if (state.kind === "forecast") {
+        var fc2 = componentById(was ? currentId("components", was.component_id) : state.componentId);
+        return "As " + partyName(actingPartyId()) + ", " + fc2.name + "'s own revenue and cost per year — not its parts', they carry their own. " +
+               "Low is the pessimistic case, high the optimistic; leave them blank to use the likely figure. Profit is discounted at " +
+               discountRate(rootOf(fc2.id).company_id) + "% a year. " +
+               (was ? "The accepted forecast stays until this change is accepted." : "Accepted by " + partyName(approverOf(fc2.id, actingPartyId())) + ".");
     }
     if (state.kind === "grant") return "From the company's budget (" + money(budgetOf(state.companyId, null)) + "). Recorded at once.";
     if (state.kind === "portfolio") return who + " allocates part of their holding in " + companyById(state.companyId).name +
@@ -129,6 +142,11 @@ function submitFields(kind, was, state) {
                field("Summary", textarea("summary", ""));
     }
     if (kind === "origination") return "";
+    if (kind === "discount") {
+        return field("Discount rate (% a year)", input("discount_rate", discountRate(state.companyId),
+                     "required type=\"number\" min=\"0\" max=\"1000\" step=\"any\" autofocus"));
+    }
+    if (kind === "forecast") return forecastGrid(was);
     if (kind === "purchase") {
         var open = openStake(state.componentId), most = maxPurchase(state.componentId);
         return field("Stake (% of " + componentById(state.componentId).name + "'s stake)",
@@ -223,6 +241,45 @@ function submitFields(kind, was, state) {
     return "";
 }
 
+/* The forecast form: one row per year, revenue and cost in each case. */
+function forecastGrid(was) {
+    var years = was.years || [], first = new Date().getUTCFullYear() + 1, cells = [];
+    for (var i = 0; i < FORECAST_YEARS; i++) {
+        var y = years[i] || {}, cell = function (key) {
+            return '<td>' + input(key + "_" + i, y[key], 'type="number" min="0" step="any" aria-label="' + esc(key.replace("_", " ")) + ' ' + (i + 1) + '"') + '</td>';
+        };
+        cells.push('<tr><td>' + input("year_" + i, y.year || first + i, 'type="number" min="2000" max="2200" step="1" aria-label="Year ' + (i + 1) + '"') + '</td>' +
+                   ["revenue_low", "revenue_likely", "revenue_high", "cost_low", "cost_likely", "cost_high"].map(cell).join("") + '</tr>');
+    }
+    return '<table class="grid">' +
+               '<thead><tr><th rowspan="2">Year</th><th colspan="3">Revenue (R)</th><th colspan="3">Cost (R)</th></tr>' +
+               '<tr><th>Low</th><th>Likely</th><th>High</th><th>Low</th><th>Likely</th><th>High</th></tr></thead>' +
+               '<tbody>' + cells.join("") + '</tbody>' +
+           '</table>' +
+           '<p class="field__hint">Low case: the revenue and the cost if things go badly (lower revenue, usually higher cost). Rows left empty are skipped.</p>';
+}
+
+/* The forecast form's rows, skipping empty ones; a blank low or high
+   takes the likely figure. */
+function readForecastYears(get) {
+    var out = [];
+    for (var i = 0; i < FORECAST_YEARS; i++) {
+        var row = { year: Number(get("year_" + i)) }, any = false;
+        ["revenue", "cost"].forEach(function (k) {
+            SCENARIOS.forEach(function (s) { if (get(k + "_" + s + "_" + i) !== "") any = true; });
+            var likely = Number(get(k + "_likely_" + i) || 0);
+            SCENARIOS.forEach(function (s) {
+                var v = get(k + "_" + s + "_" + i);
+                row[k + "_" + s] = v === "" ? likely : Number(v);
+            });
+        });
+        if (any && row.year) out.push({ year: row.year, revenue_low: row.revenue_low, revenue_likely: row.revenue_likely,
+                                        revenue_high: row.revenue_high, cost_low: row.cost_low, cost_likely: row.cost_likely,
+                                        cost_high: row.cost_high });
+    }
+    return out.sort(function (a, b) { return a.year - b.year; });
+}
+
 var submit = mount(
     document.getElementById("submit"),
     { kind: null, companyId: null, componentId: null, parentId: null, positionId: null, replacesId: null },
@@ -271,7 +328,7 @@ function sendSubmit(event) {
     if (kind === "company") {
         var cos = loadLocal("companies"), holds = loadLocal("holdings");
         var co = { id: nextLocalId("companies"), slug: uniqueCompanySlug(get("name")), name: get("name"),
-                   summary: get("summary"), created_at: at };
+                   summary: get("summary"), discount_rate: DEFAULT_DISCOUNT_RATE, created_at: at };
         cos.push(co);
         holds.push({ id: nextLocalId("holdings"), company_id: co.id, party_id: me, percent: 100, created_at: at });
         saveLocal("companies", cos);
@@ -296,6 +353,11 @@ function sendSubmit(event) {
         saveLocal("originations", origs);
         closeSubmit();
         openPortfolio(root.id, root.id, "structure");
+        return false;
+    }
+    if (kind === "discount") {
+        closeSubmit();
+        setDiscountRate(submit.companyId, Number(get("discount_rate")));
         return false;
     }
     if (kind === "sale") {
@@ -346,6 +408,9 @@ function sendSubmit(event) {
         fields.hours = numberOrNull(get("hours"));
         fields.title = get("title");
         fields.description = get("description");
+    } else if (kind === "forecast") {
+        fields = { component_id: was ? was.component_id : submit.componentId, years: readForecastYears(get) };
+        if (!fields.years.length) return false;
     } else if (kind === "investment") {
         fields = { component_id: submit.componentId, party_id: me, kind: get("kind"), description: get("description"),
                    value: Number(get("value")), hours: get("kind") === "time" ? numberOrNull(get("hours")) : null,

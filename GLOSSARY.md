@@ -63,11 +63,27 @@ The company buying a stake for sale that no one else would buy, at the company's
 _Avoid_: Redemption
 
 **Estimate**:
-The system's value for a company before anything is sold: the money put in, the time invested, the unpaid work done (task hours at the company's hourly rate) and the revenue earned. No party names it.
+The system's value for a company before anything is sold: the likely case of its projected value once any part has a forecast; before that, the money put in, the time invested, the unpaid work done (task hours at the company's hourly rate) and the revenue earned. No party names it.
 _Avoid_: Valuation
 
+**Forecast**:
+A component's own expected revenue and cost for each coming year, in a low, likely and high case. Submitted and accepted like anything else; one per component, changed by suggesting a change.
+_Avoid_: Budget (that is money held), plan, projection (that is the value worked out from forecasts)
+
+**Case**:
+One whole scenario in a forecast: low (things go badly), likely, or high (things go well).
+_Avoid_: Estimate, guess
+
+**Discount rate**:
+How much a year's wait marks future profit down, set per company by its owners; higher for riskier, earlier-stage companies.
+_Avoid_: Interest rate, hurdle rate
+
+**Projected value**:
+Every forecast's profit per year — with the revenue and expenses recorded in the ledger, and positions' pay, in place of the forecast's revenue and cost — discounted to today and added up: a component's own and its parts', and the company's over its portfolios. Its likely case is the estimate once any part has a forecast.
+_Avoid_: Valuation, DCF
+
 **Value**:
-What a company is worth: its estimate until the first purchase, which sets it outright; then moved by each purchase's demand multiplier and size. It prices every holding and stake.
+What a company is worth: its estimate until the first purchase, which sets it outright; then moved by each purchase's demand multiplier and size, and by revenue, expenses and pay recorded since the latest purchase: by the change they make to the projected value, in proportion to the purchase's value against the projected value then. It prices every holding and stake.
 _Avoid_: Valuation (no one records it), share price, market cap
 
 ## Portfolio structure

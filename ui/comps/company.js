@@ -45,7 +45,7 @@ function companyTemplate(state) {
                              : ', moving the value toward ×' + esc(sale.what.split("×")[1]) + ' as far as its size warrants.') +
                  revenueNote(co.id, sale)
                : estimateNote(co.id)) + '</p>' +
-           valueChart(co.id) +
+           valueChart(co.id, state.range) +
            projectionBlock(co.id, projected, isOwner) +
            openTable(co.id) +
 
@@ -150,12 +150,18 @@ var VALUE_KIND_LABELS = { start: "Start", investment: "Money put in", forecast: 
    something moves it — with a marker at each event (hover or focus for
    what happened), the latest value labelled at the end, and the same
    events as a table. */
-function valueChart(companyId) {
-    var h = valueHistory(companyId);
+function valueChart(companyId, showRange) {
+    var h = valueHistory(companyId), hasRange = h.some(function (e) { return e.projected !== null; });
+    var range = showRange && hasRange;
     if (h.length < 2) return '';
     var W = 760, H = 240, L = 56, R = 120, T = 16, B = 28, iw = W - L - R, ih = H - T - B;
     var t0 = new Date(h[0].at).getTime(), t1 = new Date(h[h.length - 1].at).getTime();
-    var all = h.map(function (e) { return e.value; }).concat(h.filter(function (e) { return e.projected !== null; }).map(function (e) { return e.projected; }));
+    var all = h.map(function (e) { return e.value; });
+    h.forEach(function (e) {
+        if (e.projected === null) return;
+        all.push(e.projected);
+        if (range) all.push(e.projectedLow, e.projectedHigh);
+    });
     var top = Math.max.apply(null, all), bottom = Math.min(0, Math.min.apply(null, all));
     var step = Math.pow(10, Math.floor(Math.log10(Math.max(1, top - bottom) / 4)));
     while ((top - bottom) / step > 5) step *= 2;
@@ -191,56 +197,84 @@ function valueChart(companyId) {
         if (e.projected === null) return;
         ppath += ppath ? 'H' + r1(x(e.at)) + 'V' + r1(y(e.projected)) : 'M' + r1(x(e.at)) + ',' + r1(y(e.projected));
     });
+    /* The low–high range: a shaded step band, out along the high case
+       and back along the low. */
+    var band = '';
+    if (range) {
+        var withP = h.filter(function (e) { return e.projected !== null; }), hi = '', lo = [];
+        withP.forEach(function (e, i) {
+            var ex = r1(x(e.at)), next = withP[i + 1] ? r1(x(withP[i + 1].at)) : ex;
+            hi += (i ? 'L' : 'M') + ex + ',' + r1(y(e.projectedHigh)) + 'L' + next + ',' + r1(y(e.projectedHigh));
+            lo.unshift('L' + next + ',' + r1(y(e.projectedLow)) + 'L' + ex + ',' + r1(y(e.projectedLow)));
+        });
+        band = '<path class="vchart__band" d="' + hi + lo.join("") + 'Z"/>';
+    }
 
     var marks = h.map(function (e, i) {
         var cx = r1(x(e.at)), cy = r1(y(e.value));
         var tip = esc(e.at.slice(0, 10)) + ' · ' + esc(VALUE_KIND_LABELS[e.kind]) + '|' + esc(e.what) + '|' + esc(money(Math.round(e.value))) +
                   (e.change !== null && Math.round(e.change) !== 0 ? ' (' + (e.change > 0 ? '+' : '−') + esc(money(Math.round(Math.abs(e.change)))) + ')' : '') +
-                  (e.projected !== null ? '|Projected ' + esc(money(Math.round(e.projected))) + ' (likely)' : '');
+                  (e.projected !== null ? '|Projected ' + esc(money(Math.round(e.projected))) + ' likely, ' + esc(money(Math.round(e.projectedLow))) +
+                      ' low, ' + esc(money(Math.round(e.projectedHigh))) + ' high' : '');
         return (e.kind === "today" && i > 0 ? '' : '<circle class="vchart__dot" cx="' + cx + '" cy="' + cy + '" r="4"/>') +
                '<circle class="vchart__hit" cx="' + cx + '" cy="' + cy + '" r="12" tabindex="0" data-tip="' + tip + '" ' +
                    'onmouseenter="valueTip(this)" onfocus="valueTip(this)" onmouseleave="valueTip(null, this)" onblur="valueTip(null, this)"/>';
     }).join("");
     var last = h[h.length - 1];
-    /* End labels for both lines, pushed apart when they would touch. */
-    var yv = y(last.value) + 4, yp = last.projected === null ? null : y(last.projected) + 4;
-    if (yp !== null && Math.abs(yv - yp) < 15) {
-        var mid = (yv + yp) / 2, up = last.value >= last.projected;
-        yv = mid + (up ? -7.5 : 7.5);
-        yp = mid + (up ? 7.5 : -7.5);
+    /* End labels, top to bottom, pushed apart where they would touch. */
+    var ends = [{ v: last.value, text: moneyShort(last.value) + ' today', cls: '' }];
+    if (last.projected !== null) ends.push({ v: last.projected, text: moneyShort(last.projected) + ' projected', cls: ' vchart__end--projected' });
+    if (range && last.projected !== null) {
+        ends.push({ v: last.projectedHigh, text: moneyShort(last.projectedHigh) + ' high', cls: ' vchart__end--projected' });
+        ends.push({ v: last.projectedLow, text: moneyShort(last.projectedLow) + ' low', cls: ' vchart__end--projected' });
     }
+    ends.forEach(function (e) { e.y = y(e.v) + 4; });
+    ends.sort(function (a, b) { return a.y - b.y || b.v - a.v; });
+    for (var k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 15) ends[k].y = ends[k - 1].y + 15;
+    var endLabels = ends.map(function (e) {
+        return '<text class="vchart__end' + e.cls + '" x="' + (L + iw + 8) + '" y="' + r1(e.y) + '">' + esc(e.text) + '</text>';
+    }).join("");
 
     return '<section class="block">' +
                '<div class="block__head"><h3>Value over time</h3>' +
                    '<div class="vchart__legend" aria-hidden="true"><span class="vchart__key vchart__key--value">Value</span>' +
-                       (ppath ? '<span class="vchart__key vchart__key--projected">Projected value (likely)</span>' : '') + '</div>' +
+                       (ppath ? '<span class="vchart__key vchart__key--projected">Projected value (likely)</span>' : '') +
+                       (range ? '<span class="vchart__key vchart__key--band">Low – high case</span>' : '') + '</div>' +
+                   (hasRange ? '<button class="btn btn--ghost btn--small" type="button" aria-pressed="' + range + '" onclick="toggleValueRange()">' +
+                       (range ? 'Hide low – high' : 'Show low – high') + '</button>' : '') +
                '</div>' +
                '<div class="vchart">' +
                    '<svg class="vchart__svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="The company\'s value from ' +
                        esc(h[0].at.slice(0, 10)) + ' (' + esc(money(Math.round(h[0].value))) + ') to today (' + esc(money(Math.round(last.value))) + ')' +
                        (last.projected !== null ? ', beside its projected value (' + esc(money(Math.round(last.projected))) + ' today)' : '') + '">' +
-                       grid + axis +
+                       band + grid + axis +
                        (ppath ? '<path class="vchart__line vchart__line--projected" d="' + ppath + '"/>' : '') +
                        '<path class="vchart__line" d="' + path + '"/>' + marks +
-                       '<text class="vchart__end" x="' + (L + iw + 8) + '" y="' + r1(yv) + '">' + esc(moneyShort(last.value)) + ' today</text>' +
-                       (yp !== null ? '<text class="vchart__end vchart__end--projected" x="' + (L + iw + 8) + '" y="' + r1(yp) + '">' +
-                           esc(moneyShort(last.projected)) + ' projected</text>' : '') +
+                       endLabels +
                    '</svg>' +
                    '<div class="vchart__tip" hidden></div>' +
                '</div>' +
                '<details class="vchart__table"><summary>Show as a table</summary>' +
-                   '<table class="table"><thead><tr><th>Date</th><th>What happened</th><th>Value</th><th>Change</th><th>Projected (likely)</th></tr></thead><tbody>' +
+                   '<table class="table"><thead><tr><th>Date</th><th>What happened</th><th>Value</th><th>Change</th><th>Projected low</th><th>Likely</th><th>High</th></tr></thead><tbody>' +
                    h.map(function (e) {
                        return '<tr><td>' + esc(e.at.slice(0, 10)) + '</td><td style="text-align:left">' + esc(e.what) + '</td>' +
                               '<td>' + esc(money(Math.round(e.value))) + '</td>' +
                               '<td>' + (e.change === null ? '—' : esc((e.change > 0 ? '+' : e.change < 0 ? '−' : '') + money(Math.round(Math.abs(e.change))))) + '</td>' +
-                              '<td>' + (e.projected === null ? '—' : esc(money(Math.round(e.projected)))) + '</td></tr>';
+                              ['projectedLow', 'projected', 'projectedHigh'].map(function (k) {
+                                  return '<td>' + (e[k] === null ? '—' : esc(money(Math.round(e[k])))) + '</td>';
+                              }).join("") + '</tr>';
                    }).join("") + '</tbody></table>' +
                '</details>' +
-               '<p class="block__note">The dashed line is the projected value (likely case) as it stood then: the forecasts accepted by then, ' +
+               '<p class="block__note">The dashed line is the projected value (likely case) as it stood then, the shading its low – high range: the forecasts accepted by then, ' +
                    'with what was recorded by then in place. The value is the estimate until the first purchase — from the forecasts once there are any — then set by purchases ' +
                    'and moved by revenue, expenses and pay against the forecasts. Money investments don\'t move it once there are forecasts.</p>' +
            '</section>';
+}
+
+/* Show or hide the low – high band: hiding it zooms back in on the
+   value. */
+function toggleValueRange() {
+    company.range = !company.range;
 }
 
 /* Show (or hide) the chart's tooltip by a marker. Plain DOM: hovering
@@ -374,6 +408,6 @@ function portfolioCardTemplate(root) {
 
 var company = mount(
     document.getElementById("company"),
-    { id: null, rev: 0 },
+    { id: null, rev: 0, range: true },
     companyTemplate
 );

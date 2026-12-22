@@ -866,7 +866,8 @@ function valueEvents(companyId) {
 }
 
 /* The value after each event, as { at, kind, what, value, change,
-   projected } — projected: the likely projected value then, from the
+   projected, projectedLow, projectedHigh } — the projected value then
+   in each case (likely, low, high), from the
    forecasts accepted by then and what was recorded by then, or null
    before any forecast — leaving out events that moved neither (today
    always stays). */
@@ -875,7 +876,7 @@ function valueHistory(companyId) {
     return valueEvents(companyId).map(function (e) {
         var v = valueAt(companyId, e.at), p = projectValue(companyId, { at: e.at });
         var out = { at: e.at, kind: e.kind, what: e.what, value: v, change: prev === null ? null : v - prev,
-                    projected: p ? p.likely : null, projectedMoved: (p ? p.likely : null) !== prevProjected &&
+                    projected: p ? p.likely : null, projectedLow: p ? p.low : null, projectedHigh: p ? p.high : null, projectedMoved: (p ? p.likely : null) !== prevProjected &&
                         !(p && prevProjected !== null && Math.abs(p.likely - prevProjected) < 1) };
         prev = v;
         prevProjected = out.projected;

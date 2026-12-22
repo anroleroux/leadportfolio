@@ -39,8 +39,9 @@ whole submission loop:
 - **Home** — the companies; start one (you own all of it).
 - **Company** — its value, the one headline figure (estimated — from the
   forecasts once there are any — or set by the latest sale), a chart of
-  the value over time beside the projected value (likely case) as it stood
-  then (each estimate, forecast, purchase, revenue and expense that moved
+  the value over time beside the projected value as it stood then (the
+  likely case as a line, the low – high range shaded, which can be hidden
+  to zoom in on the value; each estimate, forecast, purchase, revenue and expense that moved
   either; hover for what happened, or show it as a table), its
   projected value further down as a check (low, likely and high, per part
   with a forecast, and the value as a percent of the likely case; owners

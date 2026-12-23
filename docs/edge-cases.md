@@ -88,9 +88,10 @@ an ADR.
     Today it is a percent of a percent, so it changes with the parent.
 
 16. **The 2% for a part broken down before it had its own originator.**
-    Given the originator above breaks a part down before anyone originates it, when
-    someone becomes its first originator, then whoever did the breakdown is rewarded.
-    Today the newcomer earns all of the 2%.
+    *(decided, ADR 0010: kept as a regression test)*
+    Given a part without its own originator, then whoever created it earns the 2%; when
+    someone becomes its first originator, then the 2% moves to them; when someone else
+    takes over later, then it stays with the first originator.
 
 17. **Percentages always add up to 100.** *(behaviour today: kept as a regression test)*
     Given any series of allocations, purchases, sales, buy-backs and completed tasks,

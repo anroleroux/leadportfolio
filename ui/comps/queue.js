@@ -83,7 +83,8 @@ function submissionDetail(model, row) {
     }
     if (model === "originations") {
         var c = currentId("components", row.component_id);
-        return "Would hold this part's stake (" + pct(companyStake(c)) + " of the company), now held by " + partyName(originatorOf(c)) + ".";
+        return "Would hold this part's stake (" + pct(companyStake(c)) + " of the company), now held by " + partyName(originatorOf(c)) + "." +
+               (firstOriginatorOf(c) ? "" : " As its first originator, would also get its " + pct(ORIGINATOR_STAKE) + " originator task.");
     }
     if (model === "positions") return money(row.pay) + " per " + row.pay_period + " · " + row.openings + " opening" +
                                       (row.openings === 1 ? "" : "s") + (row.description ? " — " + row.description : "");

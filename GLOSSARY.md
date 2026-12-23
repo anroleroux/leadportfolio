@@ -31,15 +31,15 @@ _Avoid_: Grant, transfer
 The stake of a completed task, owned by the party who completed it.
 _Avoid_: Vested, reward
 
-**Originator stake**:
-The 2% of every component's stake for breaking it down: like a task no one else can take, earned by the component's first originator and kept when someone else takes over. It can't be given to a part, a task or an investor.
+**Originator task**:
+The task created, accepted and completed with every new component, worth 2% of its stake (the originator stake). Earned by whoever created the component until its first originator is accepted; it then moves to them for good, and later originators don't get it. No one can change it or take it, and it can't be sold while it can still move.
 _Avoid_: Fee, commission
 
 **Bought stake**:
 A stake owned by the party who bought it: from a component, or from another owner.
 
 **Free stake**:
-What is left of a component's stake after its originator stake, its parts, its tasks and what is opened to investors. Held by its originator.
+What is left of a component's stake after its parts, its tasks (the originator task included) and what is opened to investors. Held by its originator.
 _Avoid_: Float, unallocated
 
 **Offering**:
